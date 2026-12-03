@@ -1,0 +1,20 @@
+name: cnsa
+description: >-
+  Pure Dart CNSA 2.0 cryptography: ML-KEM-1024, ML-DSA-87, AES-256-GCM,
+  SHA-384 and SHA-512. No dependencies, checked against NIST ACVP vectors.
+version: 0.1.0
+repository: https://github.com/EduardoYamauchi/cnsa
+issue_tracker: https://github.com/EduardoYamauchi/cnsa/issues
+topics:
+  - cryptography
+  - post-quantum
+  - ml-kem
+  - ml-dsa
+  - aes-gcm
+
+environment:
+  sdk: ^3.9.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0
