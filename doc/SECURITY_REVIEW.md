@@ -5,22 +5,30 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-03, for version 0.1.1.
+Last updated: 2026-12-03, for version 0.2.0.
 
 ## What was checked
 
 | Area | Check | Result |
 | --- | --- | --- |
-| ML-KEM-1024 correctness | 80 NIST ACVP cases: key generation, encapsulation, decapsulation, key checks | All pass |
-| ML-DSA-87 correctness | 160 NIST ACVP cases: key generation, signing, verification | All pass |
-| Interoperability | OpenSSL 3.6, both directions, ML-KEM-1024 and ML-DSA-87 | All pass |
-| AES-256-GCM correctness | GCM specification cases 13 to 16, FIPS 197 example, 50 cases against OpenSSL | All pass |
-| SHA-2 and SHA-3 correctness | FIPS examples, 25 input lengths each against OpenSSL | All pass |
-| Platform equivalence | Same outputs on the Dart VM, JavaScript and WebAssembly | All pass |
-| Input validation | Wrong lengths, unreduced ML-KEM coefficients, corrupted decapsulation keys, out-of-range ML-DSA secrets, non-canonical hint encodings | Rejected |
+| ML-KEM-1024 correctness | 80 NIST ACVP cases and 580 Wycheproof cases: key generation, encapsulation, decapsulation, key checks, malformed inputs | All pass |
+| ML-DSA-87 correctness | 160 NIST ACVP cases and 406 Wycheproof cases: key generation, signing, verification, malformed inputs | All pass |
+| AES-256-GCM correctness | 66 Wycheproof cases, GCM specification cases 13 to 16, FIPS 197 example, 50 cases against OpenSSL | All pass |
+| SHA-384 and SHA-512 correctness | 1166 NIST ACVP cases, including the Monte Carlo test and eight inputs of 1 GiB to 8 GiB, FIPS examples, 25 input lengths against OpenSSL | All pass |
+| SHA-3 and SHAKE correctness | FIPS 202 example, 25 input lengths against OpenSSL | All pass |
+| LMS verification | 16 NIST ACVP cases, the six test cases of RFC 8554 and RFC 9858, tampering with every field, every parameter set code | All pass |
+| Key encodings | Round trips, the three private key forms, strict DER, Wycheproof PKCS #8 and SubjectPublicKeyInfo cases, OpenSSL in both directions | All pass |
+| Interoperability | OpenSSL 3.6, both directions, ML-KEM-1024 and ML-DSA-87, keys, key files, ciphertexts and signatures | All pass |
+| Platform equivalence | Same outputs on the Dart VM, JavaScript and WebAssembly. A Flutter app with 16 checks on an iOS simulator and an Android emulator | All pass |
+| Input validation | Wrong lengths, unreduced ML-KEM coefficients, corrupted decapsulation keys, out-of-range ML-DSA secrets, non-canonical hint encodings, inconsistent private keys | Rejected |
 | Tampering | Every single-byte change to an AES-GCM message, sampled changes to ML-DSA signatures and ML-KEM ciphertexts | Rejected or implicitly rejected |
 | Division-free arithmetic | Compared with `%` and `~/` on every input of the ML-KEM reduction, around every multiple of q for the ML-DSA reduction, and on every residue for the ML-DSA rounding functions. A test scans the lattice code for both operators | All pass |
+| Timing | A statistical test in the style of dudect on 11 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found. See [Timing measurement](#timing-measurement) |
 | Line coverage | `lib/` | 99.8% |
+
+Wycheproof found no defect in the library. Two of its groups made our test
+fail at first because the test assumed every group carries a public key.
+The test was wrong, not the code under test.
 
 ## Risk register
 
@@ -30,8 +38,8 @@ it applies.
 | ID | Risk | Severity | Status |
 | --- | --- | --- | --- |
 | R-01 | Division by q on secret values | High | Fixed in 0.1.1 |
-| R-02 | Table lookups indexed by secrets in AES and GHASH | Medium | Open |
-| R-03 | No constant-time guarantee from the Dart runtime | Medium | Accepted, documented |
+| R-02 | Table lookups indexed by secrets in AES and GHASH | Medium | Fixed in 0.2.0 |
+| R-03 | No constant-time guarantee from the Dart runtime | Medium | Accepted, measured on one machine |
 | R-04 | Key material cannot be erased from memory | Medium | Accepted, documented |
 | R-05 | No independent review | High | Open |
 | R-06 | Nonce reuse in AES-GCM by the caller | High | Mitigated by API and documentation |
@@ -39,6 +47,9 @@ it applies.
 | R-08 | Fault injection during signing | Low | Mitigated |
 | R-09 | Compromise of the release pipeline | High | Mitigated |
 | R-10 | Single maintainer | Medium | Open |
+| R-11 | Private key files are not encrypted | Medium | Accepted, documented |
+| R-12 | Misuse of LMS outside this package | Medium | Mitigated by scope |
+| R-13 | Not tested on physical phones | Low | Open |
 
 ### R-01 Division by q on secret values
 
@@ -69,27 +80,100 @@ Evidence: `test/field_arithmetic_test.dart` compares the new arithmetic with
 `test/no_division_test.dart` fails if either operator returns. The 240 NIST
 vectors and the OpenSSL checks pass unchanged.
 
-What this does not show: the fix is at the source level. Nobody has measured
-the timing of the compiled code, so R-03 still applies. In particular, we
-have no measurement of how the double precision multiplication in ML-DSA
-behaves on each processor.
+What this does not show: the fix is at the source level. The timing check
+of 0.2.0 measures the reductions on one processor, including the double
+precision multiplication in ML-DSA, and finds no difference. Other
+processors have not been measured, so R-03 still applies.
 
 ### R-02 Table lookups indexed by secrets in AES and GHASH
 
-`Aes256` looks up the S-box with indices derived from the key and the data,
-and GHASH uses a table derived from the hash subkey. Table lookups can leak
-through the processor cache to an attacker who shares the machine.
+Versions up to 0.1.1 looked up the AES S-box with indices derived from the
+key and the data, and GHASH used a table derived from the hash subkey. Table
+lookups can leak through the processor cache to an attacker who shares the
+machine.
 
-Plan: none yet. A bitsliced AES would remove the S-box lookups at a large
-cost in speed and clarity.
+Fixed in 0.2.0.
+
+- `lib/src/internal/aes256.dart` is bit-sliced. The state is eight 32-bit
+  words, one per bit position, and the S-box is a fixed sequence of AND, XOR
+  and shift operations. Two blocks are processed at a time.
+- `lib/src/internal/ghash.dart` computes the carry-less product with integer
+  multiplications and masks, with Karatsuba's method.
+- Base64 for PEM private keys is computed with arithmetic for the same
+  reason.
+
+Evidence: the AES-256-GCM vectors, the Wycheproof cases and the OpenSSL
+comparison pass unchanged. The timing check finds no difference between
+all-zero and random inputs for AES encryption, AES key expansion and GHASH.
+
+Cost: sealing 1 MiB takes 41 ms on the machine of the README, and a native
+library with hardware AES is several hundred times faster.
 
 ### R-03 No constant-time guarantee from the Dart runtime
 
-Even with R-01 and R-02 fixed, the JIT compiler, the garbage collector and
-the JavaScript engines on the web can introduce timing differences that the
+Even with R-01 and R-02 fixed, the compiler, the garbage collector and the
+JavaScript engines on the web can introduce timing differences that the
 source code does not show. The package compares authentication tags and
-selects the ML-KEM rejection secret without branching on secrets, which is
-best effort and nothing more.
+selects the ML-KEM rejection secret without branching on secrets. That is
+best effort.
+
+Since 0.2.0 the timing is measured. See the next section for the results and
+their limits. The measurement lowers this risk for the one configuration
+that was measured. It does not remove it.
+
+### Timing measurement
+
+`tool/timing_check.dart` follows the method of dudect (Reparaz, Balasch and
+Verbauwhede, 2016). Each case times one operation on two classes of input
+that differ only in secret data. The classes are interleaved at random, the
+slowest 5% of the measurements are dropped, and Welch's t-test compares the
+means. A case is flagged at |t| of 4.5 or more.
+
+Results of three consecutive runs on 2026-12-03, ahead-of-time build, Dart
+3.12.0, Apple M2 Max, macOS 27.2.1. The column shows the largest |t| of the
+three runs.
+
+| Case | Classes | Largest \|t\| | Verdict |
+| --- | --- | --- | --- |
+| ML-KEM-1024 decapsulate | valid ciphertext against tampered ciphertext | 0.81 | No difference found |
+| ML-KEM-1024 decryption with the secret key | one fixed key against random keys | 1.59 | No difference found |
+| ML-KEM-1024 encapsulate | one fixed public key against random public keys | 10.65 | Public data, for information |
+| ML-KEM reduction modulo q | all zero against random | 1.25 | No difference found |
+| ML-KEM forward NTT | small coefficients against uniform coefficients | 1.54 | No difference found |
+| ML-DSA reduction modulo q | all zero against random products | 1.27 | No difference found |
+| ML-DSA high and low bits | all zero against random residues | 0.86 | No difference found |
+| ML-DSA forward NTT | small coefficients against uniform coefficients | 0.99 | No difference found |
+| AES-256 encryption | all-zero blocks against random blocks | 1.27 | No difference found |
+| AES-256 key expansion | all-zero key against random keys | 2.79 | No difference found |
+| GHASH multiplication | all-zero block against random blocks | 2.10 | No difference found |
+| Constant-time comparison | first byte differs against last byte differs | 1.50 | No difference found |
+| Constant-time comparison, accepted or rejected | equal against first byte differs | 92.04 | Public data, for information |
+| Control: comparison with early exit | first byte differs against last byte differs | 2114.22 | Flagged, as it must be |
+
+What this does not show:
+
+- One processor, one operating system, one compiler. No run under the JIT,
+  in a browser or on a phone.
+- ML-DSA-87 signing as a whole. The rejection loop of FIPS 204 runs a
+  different number of times for each signature by design, and this method
+  cannot separate that from a leak. The reduction, the NTT and the rounding
+  functions it is built from are covered.
+- Key generation, SHA-2, SHA-3 and the key codecs have no case yet.
+- Power and electromagnetic side channels are out of scope.
+
+One observation is worth recording. The outcome of a comparison, accepted
+or rejected, shows in the timing: about 8% over 1024 comparisons of 64
+bytes, roughly 4 ns per call. The outcome is public, since the caller gets
+an exception or a result, so this is not a finding against the library. The
+loop that accumulates the difference shows no dependence on the data when it
+is measured alone. The first version of this case compared an accepted tag
+with a rejected one and passed with |t| of 1.4. After LMS and the key codecs
+were added to the package it was flagged with |t| above 80, although the
+comparison function had not changed. We believe the compiler arranged the
+code around the call differently, but we have no evidence for that and the
+cause is not identified. The case now compares two rejected tags that differ
+in the position of the wrong byte, which is the property a forgery attack
+needs, and reports the public outcome separately.
 
 ### R-04 Key material cannot be erased from memory
 
@@ -130,6 +214,33 @@ there is no long-lived publishing secret to steal.
 ### R-10 Single maintainer
 
 The project has one maintainer. Reviews and co-maintainers are welcome.
+Releases need a manual approval in GitHub, so a second maintainer would also
+remove a single point of failure there.
+
+### R-11 Private key files are not encrypted
+
+`privateKeyToPem` and `privateKeyToDer` write PKCS #8 in the clear, and
+encrypted PKCS #8 is not read. A caller who stores such a file must protect
+it with the platform key store or with file permissions. The documentation
+of every method that returns private key material says so.
+
+### R-12 Misuse of LMS outside this package
+
+LMS is only safe when no one-time key signs twice. This package verifies
+and does not sign, so it cannot cause that failure. It also cannot detect
+it: a signature made with a reused key verifies like any other.
+
+Only single-tree LMS is verified. Secondary sources (wolfSSL, Entrust) state
+that CNSA 2.0 does not allow the multi-tree variant HSS. We did not find
+that statement in the NSA documents we read, so the scope here follows
+those sources and is marked as unconfirmed.
+
+### R-13 Not tested on physical phones
+
+The Flutter self-test passes on an iOS simulator and an Android emulator, in
+debug builds. A simulator runs the same Dart code as a phone but not on the
+same processor, and a debug build is not compiled like a release build. A
+release build on physical iOS and Android hardware has not been run.
 
 ## Reporting
 

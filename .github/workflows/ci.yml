@@ -53,6 +53,21 @@ jobs:
           name: lcov
           path: coverage/lcov.info
 
+  timing:
+    name: Timing check (informational)
+    runs-on: ubuntu-latest
+    # A shared runner is noisy, so a flagged case here is a prompt to measure
+    # on a quiet machine. It does not fail the build.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: dart compile exe tool/timing_check.dart -o timing_check
+      - run: ./timing_check
+
   test:
     name: Test (Dart ${{ matrix.sdk }})
     runs-on: ubuntu-latest

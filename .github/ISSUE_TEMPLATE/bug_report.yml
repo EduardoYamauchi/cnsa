@@ -1,0 +1,54 @@
+name: Bug report
+description: Wrong output, a crash, or behaviour that differs from a standard.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        If this could be a security problem, stop and report it privately
+        through the link on the previous page.
+  - type: input
+    id: version
+    attributes:
+      label: Package version
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - Dart VM
+        - Flutter iOS
+        - Flutter Android
+        - Flutter desktop
+        - Web, JavaScript
+        - Web, WebAssembly
+    validations:
+      required: true
+  - type: input
+    id: sdk
+    attributes:
+      label: Dart or Flutter version
+      placeholder: Output of dart --version
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: >-
+        The smallest code that shows the problem. Use test keys only and
+        never paste a private key that protects real data.
+      render: dart
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual result
+      description: Cite the section of the standard if the output differs from it.
+    validations:
+      required: true

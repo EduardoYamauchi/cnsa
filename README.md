@@ -9,23 +9,29 @@ command that finds everything else in your code.
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/EduardoYamauchi/cnsa/badge)](https://securityscorecards.dev/viewer/?uri=github.com/EduardoYamauchi/cnsa)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-[![NIST ACVP](https://img.shields.io/badge/NIST%20ACVP-240%20of%20240%20vectors-2ea043)](#testing)
+[![NIST ACVP](https://img.shields.io/badge/NIST%20ACVP-1422%20cases-2ea043)](#testing)
+[![Wycheproof](https://img.shields.io/badge/Wycheproof-1052%20cases-2ea043)](#testing)
 [![interop](https://img.shields.io/badge/interop-OpenSSL%203.6-2ea043?logo=openssl)](#testing)
 [![coverage](https://img.shields.io/badge/coverage-99%25%20enforced%20in%20CI-2ea043)](#project-signals)
 [![dependencies](https://img.shields.io/badge/dependencies-0-2ea043)](pubspec.yaml)
-[![platforms](https://img.shields.io/badge/platforms-VM%20%7C%20Flutter%20%7C%20JS%20%7C%20Wasm-0175c2)](#testing)
+[![platforms](https://img.shields.io/badge/platforms-VM%20%7C%20iOS%20%7C%20Android%20%7C%20JS%20%7C%20Wasm-0175c2)](#testing)
+[![timing](https://img.shields.io/badge/timing-measured%2C%20not%20guaranteed-bf8700)](#constant-timeness)
 [![audit](https://img.shields.io/badge/independent%20audit-none%20yet-bf8700)](#security)
 [![FIPS 140-3](https://img.shields.io/badge/FIPS%20140--3-not%20validated-bf8700)](#security)
 
-- **Only CNSA 2.0.** ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384 and
-  SHA-512. Each one at the single strength the suite approves, so there is no
-  parameter to choose and no weaker option to pick by accident.
+- **Only CNSA 2.0.** ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384, SHA-512
+  and LMS signature verification. Each one at the strength the suite
+  approves, so there is no weaker option to pick by accident.
 - **Pure Dart, zero dependencies.** Runs on mobile, desktop, server and the
   web, compiled to JavaScript or WebAssembly.
-- **Checked against the standards.** All 240 NIST ACVP vectors for these
-  parameter sets pass, and keys and signatures interoperate with OpenSSL.
+- **Checked against the standards.** 1422 NIST ACVP cases and 1052 Project
+  Wycheproof cases pass. Keys, key files and signatures interoperate with
+  OpenSSL.
+- **Standard key files.** PEM and DER in the PKCS #8 and
+  SubjectPublicKeyInfo formats of RFC 9935 and RFC 9881.
 - **Audits your project.** `dart run cnsa:audit` reports MD5, SHA-1, SHA-256,
-  RSA, ECDSA, X25519 and every other algorithm outside the suite.
+  RSA, ECDSA, X25519 and every other algorithm outside the suite, in your
+  source and in the dependencies of your `pubspec.yaml`.
 - **Readable.** The code follows the FIPS documents and cites the algorithm
   number each function implements.
 
@@ -78,9 +84,10 @@ resist quantum computers, and it is short:
 | Digital signatures | ML-DSA-87 | FIPS 204 | `MlDsa87` |
 | Authenticated encryption | AES-256-GCM | FIPS 197, SP 800-38D | `Aes256Gcm` |
 | Hashing | SHA-384, SHA-512 | FIPS 180-4 | `Sha384`, `Sha512` |
+| Software and firmware signing | LMS, verification only | SP 800-208, RFC 8554 | `Lms` |
 
-The suite also lists LMS and XMSS for signing firmware. They are
-[not implemented yet](#what-is-left-out).
+The suite also lists XMSS for signing firmware. It is
+[not implemented](#what-is-left-out), and neither is LMS signing.
 
 ## Usage
 
@@ -186,6 +193,26 @@ final hasher = Sha512()
 final digest512 = hasher.digest();
 ```
 
+### LMS signature verification
+
+LMS is a hash-based signature scheme that CNSA 2.0 approves for signing
+software and firmware. An update client only needs to verify:
+
+```dart
+final isValid = Lms.verify(publicKey, firmwareImage, signature);
+```
+
+Every parameter set of SP 800-208 is accepted: SHA-256 and SHAKE256, with
+256-bit or 192-bit outputs, tree heights from 5 to 25 and every Winternitz
+width. The public key and the signature are in the single-tree LMS format of
+RFC 8554, sections 5.3 and 5.4. An HSS public key with one level is an LMS
+public key after the four bytes `00 00 00 01`, and its signature is an LMS
+signature after four zero bytes.
+
+There is no LMS signing here, on purpose. An LMS private key signs a fixed
+number of messages, and using a one-time key twice lets an attacker forge
+signatures. SP 800-208 requires that state to be kept in hardware.
+
 ### Keys from seeds
 
 Both key pairs can be rebuilt from a short seed, which is easier to store
@@ -195,6 +222,43 @@ than the full private key. A seed is as sensitive as the private key.
 final kemKeys = MlKem1024.keyPairFromSeed(seed64); // 64 bytes
 final dsaKeys = MlDsa87.keyPairFromSeed(seed32); // 32 bytes
 ```
+
+A key pair made from a seed, or by `generateKeyPair`, keeps it in
+`keyPair.seed`.
+
+### Key files
+
+The API handles keys as the raw bytes that FIPS 203 and FIPS 204 define.
+Certificates, key stores and tools such as OpenSSL exchange keys wrapped in
+ASN.1 instead. `MlKem1024KeyCodec` and `MlDsa87KeyCodec` convert between the
+two, as RFC 9935 and RFC 9881 specify.
+
+```dart
+final keys = MlDsa87.generateKeyPair();
+
+// "BEGIN PUBLIC KEY", a SubjectPublicKeyInfo.
+final publicPem = MlDsa87KeyCodec.publicKeyToPem(keys.publicKey);
+
+// "BEGIN PRIVATE KEY", a PKCS #8 PrivateKeyInfo.
+final privatePem = MlDsa87KeyCodec.privateKeyToPem(keys);
+
+final publicKey = MlDsa87KeyCodec.publicKeyFromPem(publicPem);
+final restored = MlDsa87KeyCodec.privateKeyFromPem(privatePem);
+```
+
+Each method has a `Der` twin that works on bytes.
+
+A private key is written as its seed, the form both RFCs recommend: 86 bytes
+of DER for ML-KEM-1024 and 54 for ML-DSA-87. All three forms the RFCs allow
+are read: the seed, the expanded key, or both. When a file has both, they
+must describe the same key. The decoder is strict and rejects anything that
+is not canonical DER.
+
+OpenSSL 3.5 or later reads these files, and the files it writes are read
+here. The tests check both directions.
+
+A PEM file of a private key is not encrypted. Encrypted PKCS #8 is not
+supported, so protect the file like the key itself.
 
 ### Errors
 
@@ -213,11 +277,15 @@ All sizes are in bytes.
 | ML-KEM-1024 | 1568 | 3168 | 1568 ciphertext, 32 shared secret | 64 |
 | ML-DSA-87 | 2592 | 4896 | 4627 signature | 32 |
 
+An LMS signature is between 780 and 9324 bytes, depending on the parameter
+set. The public key is 56 bytes with a 256-bit hash and 48 with a 192-bit
+one.
+
 ## Audit your project
 
 Moving to CNSA 2.0 starts with knowing what you use today. The audit command
-reads the Dart source of a project and reports every algorithm outside the
-suite.
+reads the Dart source of a project and its `pubspec.yaml`, and reports every
+algorithm and every cryptography package outside the suite.
 
 ```sh
 dart run cnsa:audit
@@ -227,14 +295,17 @@ dart run cnsa:audit
 lib/auth/token.dart:18:22  warning  sha2-short  SHA-224, SHA-256 and the truncated SHA-512 variants are not part of CNSA 2.0. Use SHA-384 or SHA-512.
 lib/auth/token.dart:31:17  warning  rsa  RSA is not quantum-resistant and is not part of CNSA 2.0. Use ML-KEM-1024 for key establishment and ML-DSA-87 for signatures.
 lib/cache/etag.dart:9:19  error  md5  MD5 is broken. Use SHA-384 or SHA-512.
+pubspec.yaml:12:3  note  dependency-crypto  This package provides cryptography beyond CNSA 2.0. Check that the project only uses CNSA 2.0 algorithms from it.
+pubspec.yaml:14:3  warning  dependency-outside-suite  This package is built around algorithms that are not part of CNSA 2.0. Replace it with the CNSA 2.0 algorithm for the same job.
 
-1 error and 2 warnings in 57 files.
+1 error and 3 warnings, 1 note in 58 files.
 ```
 
-It exits with code 1 when it finds something, so it works as a CI gate:
+It exits with code 1 when it finds an error or a warning, so it works as a
+CI gate:
 
 ```yaml
-- run: dart run cnsa:audit lib
+- run: dart run cnsa:audit lib pubspec.yaml
 ```
 
 To audit a project that does not depend on this package, install the command
@@ -249,7 +320,7 @@ cnsa_audit lib
 | --- | --- |
 | `[paths]` | Files or directories to check. Default: the current directory |
 | `--format=json` | Machine-readable output |
-| `--fail-on=error` | Only broken algorithms fail the run. Also `warning` (default) and `never` |
+| `--fail-on=error` | Only broken algorithms fail the run. Also `note`, `warning` (default) and `never` |
 | `--list-rules` | Print every rule |
 
 Broken algorithms (MD5, SHA-1, DES, RC4) are errors. Everything else outside
@@ -257,13 +328,21 @@ the suite is a warning: shorter SHA-2 and AES variants, other ciphers, RSA,
 elliptic curves, Diffie-Hellman, and post-quantum algorithms or parameter
 sets that CNSA 2.0 did not pick.
 
+In `pubspec.yaml` the audit reads `dependencies` and `dependency_overrides`.
+A package built around algorithms outside the suite, such as an X25519 or
+RSA package, is a warning. A general cryptography package that also offers
+CNSA 2.0 algorithms is a note: it is reported, and it does not change the
+exit code unless you pass `--fail-on=note`.
+
 To accept a finding, put `// cnsa-audit: ignore` on the line or on the line
-above. `// cnsa-audit: ignore-file` covers a whole file.
+above. `// cnsa-audit: ignore-file` covers a whole file. In `pubspec.yaml`
+the same comments start with `#`.
 
 The audit matches names in code and string literals and skips comments. A
 finding is a place to review, not proof of a problem. A clean report does not
 prove compliance either: it cannot see algorithms chosen at runtime, native
-code, or what your server negotiates over TLS.
+code, `dev_dependencies`, the packages your dependencies bring in, or what
+your server negotiates over TLS.
 
 ## What is left out
 
@@ -277,17 +356,24 @@ Anything CNSA 2.0 does not list is absent on purpose.
 - **HashML-DSA.** Only pure ML-DSA is provided. The
   [CNSA 2.0 TLS profile draft](https://www.ietf.org/archive/id/draft-becker-cnsa2-tls-profile-06.html)
   does not permit the pre-hash variant.
-- **LMS and XMSS.** CNSA 2.0 lists these stateful hash-based signatures for
-  firmware and software signing. They are not implemented yet. Signature
-  verification is planned. Signing is unlikely to ever be added, because
-  SP 800-208 expects the private key to live in a hardware module.
+- **LMS signing.** Only verification is provided. SP 800-208 requires key
+  generation and signing to happen in hardware that tracks which one-time
+  keys were used, and a software library cannot give that guarantee.
+- **HSS and XMSS.** The multi-tree scheme HSS and the XMSS family are not
+  implemented. Vendors report that CNSA 2.0 does not allow the multi-tree
+  variants ([wolfSSL](https://www.wolfssl.com/cnsa-2-0-update-part-3-lms-and-xmss-2/),
+  [Entrust](https://www.entrust.com/ro/blog/2024/05/nsa-announces-update-to-commercial-national-security-algorithm-suite-2-0-and-quantum-computing-faq)).
+  We did not find that sentence in the NSA documents we read, so take it as
+  unconfirmed.
+- **Encrypted key files.** PKCS #8 files are read and written in the clear.
 
 ## Security
 
 This package has not been reviewed by an independent party and is not
 FIPS 140-3 validated. What can be shown today is that its output matches the
-standards on every official vector it was given. That is necessary for
-security, and it is not sufficient.
+standards on every vector it was given, and that a timing measurement on one
+machine found no dependence on secrets. That is necessary for security, and
+it is not sufficient.
 
 ### Project signals
 
@@ -295,8 +381,11 @@ These are facts you can check. Each one links to its evidence.
 
 | Signal | What it means | Evidence |
 | --- | --- | --- |
-| NIST ACVP vectors | All 240 official cases for ML-KEM-1024 and pure ML-DSA-87 pass | [`test/acvp`](test/acvp), run on every commit |
-| Independent implementation | Keys, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
+| NIST ACVP vectors | All 1422 cases pass: ML-KEM-1024, pure ML-DSA-87, SHA-384, SHA-512 and LMS verification | [`test/acvp`](test/acvp), run on every commit |
+| Project Wycheproof | All 1052 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
+| Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
+| Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 11 operations, on one machine | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
+| Phones | A Flutter app runs 16 checks on an iOS simulator and an Android emulator. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
 | Platforms | The same tests pass on the Dart VM, JavaScript and WebAssembly, on the oldest supported SDK and the newest | [CI test matrix](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
 | Supply chain | No runtime dependencies. Every GitHub Action is pinned to a commit hash and kept current by Dependabot | [`pubspec.yaml`](pubspec.yaml), [`.github`](.github) |
@@ -305,25 +394,72 @@ These are facts you can check. Each one links to its evidence.
 | Vulnerability reports | Private reporting is enabled | [SECURITY.md](SECURITY.md) |
 | Static analysis | Strict analyzer settings, zero warnings, every public member documented | [`analysis_options.yaml`](analysis_options.yaml) |
 | No division on secrets | The ML-KEM and ML-DSA code contains no `%` or `~/`, the cause of KyberSlash. A test fails if one comes back | [`test/no_division_test.dart`](test/no_division_test.dart) |
+| No secret table index | AES is bit-sliced and GHASH multiplies without tables | [`aes256.dart`](lib/src/internal/aes256.dart), [`ghash.dart`](lib/src/internal/ghash.dart) |
 | Self-audit | The package passes its own CNSA 2.0 audit in CI | [CI analyze job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
 | Known risks | Tracked in the open, with severity and status | [Risk register](doc/SECURITY_REVIEW.md) |
 
-Two signals are missing: an independent security audit, and FIPS 140-3
-validation, which a pure Dart library is unlikely to ever get.
+Signals that are missing: an independent security audit, FIPS 140-3
+validation, which a pure Dart library is unlikely to ever get, a release
+build tested on a physical phone, and a second maintainer.
 
 ### Constant-timeness
 
-Dart offers no way to guarantee constant-time execution, because the JIT and
-the garbage collector decide what really runs. The source avoids the leaks
-that are known for these algorithms. ML-KEM and ML-DSA never divide a secret
-value, and a test fails if a division operator comes back. Tags are compared
-and the ML-KEM rejection secret is selected without branching on secrets.
+Dart offers no way to guarantee constant-time execution, because the
+compiler and the garbage collector decide what really runs. The source
+avoids the leaks that are known for these algorithms:
 
-That is best effort. Nobody has measured the timing of the compiled code, and
-AES and GHASH still use tables indexed by secret bytes. If an attacker can
-measure how long your private key operations take, assume this package
-leaks. The [risk register](doc/SECURITY_REVIEW.md) lists the specific
-weaknesses and what is planned for each.
+- ML-KEM and ML-DSA never divide a secret value, and a test fails if a
+  division operator comes back.
+- No array is indexed by a secret. AES is bit-sliced and GHASH multiplies
+  without tables.
+- Tags are compared without stopping at the first difference, and ML-KEM
+  selects the rejection secret with a mask.
+- Base64 for PEM private keys is computed with arithmetic, not with a lookup
+  table.
+
+Reading the code is not enough, so the timing is also measured.
+[`tool/timing_check.dart`](tool/timing_check.dart) is a statistical test in
+the style of [dudect](https://eprint.iacr.org/2016/1123). It times an
+operation on two classes of input that differ only in secret data and
+compares the two with Welch's t-test.
+
+| Operation | Classes | Result |
+| --- | --- | --- |
+| ML-KEM-1024 decapsulate | valid against tampered ciphertext | no difference found |
+| ML-KEM-1024 decryption | one fixed key against random keys | no difference found |
+| ML-KEM and ML-DSA reduction, NTT and rounding | zero or small against random | no difference found |
+| AES-256 encryption and key expansion | zero against random | no difference found |
+| GHASH multiplication | zero against random | no difference found |
+| Tag comparison | first byte wrong against last byte wrong | no difference found |
+| Control: comparison with early exit | same classes | flagged, as it must be |
+
+That was an ahead-of-time build with Dart 3.12 on an Apple M2 Max. Every
+case stayed under |t| = 4.5, the threshold dudect uses, in three runs in a
+row, and the control was far above it.
+
+The limits of this evidence:
+
+- It is one processor and one compiler. Nothing was measured under the JIT,
+  in a browser or on a phone.
+- Passing does not prove constant time. It says this number of samples could
+  not tell the classes apart.
+- ML-DSA-87 signing as a whole is not covered. Its rejection loop runs a
+  different number of times for each signature by design, as FIPS 204
+  describes, and the test cannot separate that from a leak. Its building
+  blocks are covered.
+- Whether a comparison accepted or rejected is visible in its timing: about
+  8% in a tight loop of comparisons. That outcome is public, because the
+  caller sees an exception or a result. It is reported by the tool so nobody
+  mistakes it for something else later.
+- A result holds for one build. The accepted against rejected measurement
+  went from no difference to 8% between two builds of the tool, while the
+  comparison function itself had not changed. We have not identified the
+  cause. This is why the tool stays in the repository and runs again before
+  each release.
+
+If an attacker can measure how long your private key operations take, treat
+this package as best effort. The [risk register](doc/SECURITY_REVIEW.md)
+lists the specific weaknesses and their status.
 
 ### Memory
 
@@ -347,33 +483,48 @@ The test suite compares this package with other sources of truth.
 
 | Check | Scope |
 | --- | --- |
-| NIST ACVP vectors, ML-KEM-1024 | 80 cases: key generation, encapsulation, decapsulation with implicit rejection, both key checks |
-| NIST ACVP vectors, ML-DSA-87 | 160 cases: key generation, signing (hedged, deterministic, external mu), verification of valid and invalid signatures |
-| OpenSSL 3.6 interoperability | ML-KEM-1024 and ML-DSA-87 in both directions, with and without context |
+| NIST ACVP, ML-KEM-1024 | 80 cases: key generation, encapsulation, decapsulation with implicit rejection, both key checks |
+| NIST ACVP, ML-DSA-87 | 160 cases: key generation, signing (hedged, deterministic, external mu), verification of valid and invalid signatures |
+| NIST ACVP, SHA-384 and SHA-512 | 1166 cases: every byte-aligned functional case, the Monte Carlo test, and eight large data cases of 1 GiB to 8 GiB that run on request |
+| NIST ACVP, LMS | 16 signature verification cases, 4 accepted and 12 rejected |
+| Wycheproof, AES-256-GCM | 66 cases with 96-bit nonces and 128-bit tags, 27 of them with a modified tag |
+| Wycheproof, ML-KEM-1024 | 580 cases: key generation, encapsulation, decapsulation, invalid keys and ciphertexts |
+| Wycheproof, ML-DSA-87 | 406 cases: signing, verification, invalid keys, and the PKCS #8 and SubjectPublicKeyInfo encodings |
+| RFC 8554 and RFC 9858 | The six LMS test cases, with SHA-256 and SHAKE256 at both output lengths |
+| OpenSSL 3.6 interoperability | ML-KEM-1024 and ML-DSA-87 in both directions, with and without context, and key files in all three private key forms |
 | AES-256-GCM | GCM specification test cases 13 to 16, the FIPS 197 example, 50 cases compared with OpenSSL |
 | SHA-384, SHA-512 | FIPS 180-4 examples, 25 input lengths compared with OpenSSL |
 | SHA-3, SHAKE | FIPS 202 example, 25 input lengths compared with OpenSSL |
 
 The ACVP vectors come from
 [usnistgov/ACVP-Server](https://github.com/usnistgov/ACVP-Server) at commit
-`c719d09`. Every ML-KEM-1024 case and every pure ML-DSA-87 case in that
-commit is included. [`test/vectors/README.md`](test/vectors/README.md) says
-how to regenerate them.
+`c719d09`, and the Wycheproof vectors from
+[C2SP/wycheproof](https://github.com/C2SP/wycheproof) at commit `c0cfeee`.
+[`test/vectors/README.md`](test/vectors/README.md) says what was kept and
+how to regenerate the files. ACVP-Server publishes no AES-256-GCM sample, so
+that algorithm is covered by Wycheproof, the specification and OpenSSL.
 
-The ACVP and OpenSSL checks read files and run processes, so they run on the
-Dart VM only. Everything else also runs in Chrome, compiled to JavaScript and
-to WebAssembly. A portable known-answer test pins the output of every
-ML-KEM-1024 and ML-DSA-87 operation, which shows that the web builds produce
-the same bytes as the VM.
+The vector and OpenSSL checks read files and run processes, so they run on
+the Dart VM only. Everything else also runs in Chrome, compiled to
+JavaScript and to WebAssembly. A portable known-answer test pins the output
+of every ML-KEM-1024 and ML-DSA-87 operation, which shows that the web
+builds produce the same bytes as the VM.
 
 ```sh
-dart test                          # Dart VM, includes ACVP and OpenSSL
+dart test                          # Dart VM, includes the vectors and OpenSSL
 dart test -p chrome                # JavaScript
 dart test -p chrome -c dart2wasm   # WebAssembly
+CNSA_LARGE_DATA_TESTS=1 dart test test/acvp/sha2_acvp_test.dart   # about 6 minutes
 ```
 
-The vector files are about 4 MB, so they live in the repository and are not
-part of the published package. The conformance tests skip themselves when
+[`tool/flutter_check`](tool/flutter_check) is a Flutter app that runs ten
+known answers and six live checks through the public API. It passes on an
+iPhone 17 Pro simulator with iOS 26.5 and on a Pixel 7 emulator with
+Android 14. Both were debug builds. A release build on a physical phone has
+not been tested yet.
+
+The vector files are about 15 MB, so they live in the repository and are not
+part of the published package. The tests that need them skip themselves when
 the files are missing. The OpenSSL tests skip themselves when `openssl` 3.5
 or later is not installed.
 
@@ -382,22 +533,52 @@ failed under Node 26, so anything that needs randomness does not work there.
 
 ## Speed
 
-Measured on an Apple M2 Max with Dart 3.12, compiled ahead of time. Run
-`dart run benchmark/benchmark.dart` for your own numbers.
+Measured on an Apple M2 Max with macOS 27.2.1 and Dart 3.12.0, compiled
+ahead of time, on 2026-12-03. Each operation is timed call by call for about
+one second. Lower is better.
 
-| Operation | Time |
-| --- | --- |
-| ML-KEM-1024 key generation | 0.55 ms |
-| ML-KEM-1024 encapsulate | 0.55 ms |
-| ML-KEM-1024 decapsulate | 0.65 ms |
-| ML-DSA-87 key generation | 2.4 ms |
-| ML-DSA-87 sign | 4.1 ms |
-| ML-DSA-87 verify | 2.4 ms |
-| AES-256-GCM, 1 MiB | 82 ms |
-| SHA-384 or SHA-512, 1 MiB | 13 ms |
+| Operation | Median | 5th to 95th percentile |
+| --- | --- | --- |
+| ML-KEM-1024 key generation | 0.52 ms | 0.49 to 0.54 ms |
+| ML-KEM-1024 encapsulate | 0.53 ms | 0.52 to 0.54 ms |
+| ML-KEM-1024 decapsulate | 0.63 ms | 0.62 to 0.64 ms |
+| ML-DSA-87 key generation | 2.32 ms | 2.29 to 2.36 ms |
+| ML-DSA-87 sign | 3.71 ms | 2.64 to 7.22 ms |
+| ML-DSA-87 verify | 2.32 ms | 2.22 to 2.38 ms |
+| LMS verify, SHA-256/192, H5, W8 | 2.38 ms | 2.26 to 2.41 ms |
+| AES-256-GCM seal, 1 MiB | 41.2 ms | 40.7 to 43.7 ms |
+| AES-256-GCM open, 1 MiB | 41.0 ms | 40.2 to 41.3 ms |
+| SHA-384, 1 MiB | 12.4 ms | 12.4 to 12.5 ms |
+| SHA-512, 1 MiB | 12.4 ms | 12.1 to 12.5 ms |
+| ML-KEM-1024 private key from PEM | 0.51 ms | 0.50 to 0.52 ms |
 
-The code is written to be read. AES-256-GCM in particular is much slower
-than a native library with hardware support.
+ML-DSA signing has a wide spread because the algorithm retries until a
+candidate signature is safe to publish.
+
+For scale, here are the classical algorithms that CNSA 2.0 replaces, in pure
+Dart with [pointycastle](https://pub.dev/packages/pointycastle) 4.0.0 on the
+same machine and compiler. See [`benchmark/baseline`](benchmark/baseline).
+
+| Job | CNSA 2.0, this package | CNSA 1.0, pointycastle |
+| --- | --- | --- |
+| Key establishment, sender | ML-KEM-1024 encapsulate, 0.53 ms | ECDH P-384 shared secret, 9.65 ms |
+| Key generation | ML-KEM-1024, 0.52 ms | P-384, 9.42 ms. RSA-3072, 325 ms |
+| Sign | ML-DSA-87, 3.71 ms | ECDSA P-384, 9.64 ms. RSA-3072, 4.18 ms |
+| Verify | ML-DSA-87, 2.32 ms | ECDSA P-384, 14.70 ms. RSA-3072, 0.29 ms |
+
+A native library is much faster than either. OpenSSL 3.6.5 on the same
+machine takes 0.028 ms to encapsulate with ML-KEM-1024 and 0.64 ms to sign
+with ML-DSA-87, between 6 and 19 times faster than this package, and it
+encrypts 1 MiB with AES-256-GCM in about 0.13 ms. The AES here is bit-sliced
+to avoid secret table lookups, which costs speed. If you encrypt large
+amounts of data, measure first.
+
+Run it yourself:
+
+```sh
+dart compile exe benchmark/benchmark.dart -o /tmp/cnsa_benchmark
+/tmp/cnsa_benchmark          # add --json for machine-readable output
+```
 
 ## Design notes
 
@@ -411,8 +592,13 @@ algorithm number they implement, and names follow the FIPS documents.
 - Modular reduction never divides. ML-KEM uses an integer Barrett reduction.
   ML-DSA products are too wide for that on the web, so it multiplies by the
   reciprocal of q in double precision and corrects the result with integers.
-- Tables are computed, not typed. The AES S-box and the NTT roots are derived
-  from their definitions when the library loads.
+- No table is indexed by a secret. AES is bit-sliced: the state is eight
+  words, one per bit position, and the S-box is a fixed circuit of AND and
+  XOR. GHASH multiplies with integer multiplications and masks.
+- Constants are computed, not typed. The NTT roots are derived from their
+  definitions when the library loads.
+- Keys are raw bytes in the core API. ASN.1, DER and PEM live in one file at
+  the edge, with a strict decoder.
 - The deterministic core of each algorithm takes its randomness as an
   argument. Tests call that core with the inputs from the NIST vectors. The
   public API wraps it and always supplies secure randomness.
@@ -426,23 +612,42 @@ algorithm number they implement, and names follow the FIPS documents.
 - [SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final), Galois/Counter Mode
 - [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final), Secure Hash Standard
 - [FIPS 202](https://csrc.nist.gov/pubs/fips/202/final), SHA-3 Standard
+- [SP 800-208](https://csrc.nist.gov/pubs/sp/800/208/final), Recommendation for Stateful Hash-Based Signature Schemes
+- [RFC 8554](https://www.rfc-editor.org/rfc/rfc8554), Leighton-Micali Hash-Based Signatures
+- [RFC 9858](https://www.rfc-editor.org/rfc/rfc9858), Additional Parameter Sets for HSS/LMS Hash-Based Signatures
+- [RFC 9935](https://www.rfc-editor.org/rfc/rfc9935), algorithm identifiers and key formats for ML-KEM in X.509
+- [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881), algorithm identifiers and key formats for ML-DSA in X.509
+- [Project Wycheproof](https://github.com/C2SP/wycheproof), test vectors for edge cases
+- [Dude, is my code constant time?](https://eprint.iacr.org/2016/1123), Reparaz, Balasch and Verbauwhede
+
+## API stability
+
+The package follows semantic versioning. Until 1.0 a minor version may break
+the API, and the changelog says so when it does.
+
+These decisions are settled and will carry into 1.0:
+
+- Keys, ciphertexts and signatures are `Uint8List` values in the encodings
+  of FIPS 203 and FIPS 204. That is what the standards define, what the test
+  vectors use and what protocols put on the wire.
+- Standard key files are a conversion at the edge, in `MlKem1024KeyCodec`
+  and `MlDsa87KeyCodec`. Adding a format later does not change the core API.
+- A key pair keeps its seed, and private key files are written as seeds.
+- There is no runtime choice of algorithm or parameter set.
+
+Still open before 1.0: the rule names and the JSON output of the audit, and
+anything an independent review asks to change.
 
 ## Contributing
 
 Bug reports and reviews are welcome, especially from people who know this
-field. Please report security problems privately as described in
+field. [CONTRIBUTING.md](CONTRIBUTING.md) says what a change needs before it
+can be merged. Please report security problems privately as described in
 [SECURITY.md](SECURITY.md).
 
-Before opening a pull request:
-
-```sh
-dart format .
-dart analyze --fatal-infos
-dart test
-```
-
-CI checks formatting with Dart 3.12.0, because the formatter's output changes
-between SDK releases.
+The project has one maintainer today. A second one is welcome, and review of
+the cryptographic code by someone outside the project is the most useful
+contribution there is.
 
 ## License
 

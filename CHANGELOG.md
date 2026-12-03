@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.2.0
+
+Security:
+
+- AES-256 is now bit-sliced and GHASH multiplies without tables, so no array
+  is indexed by a secret. This closes risk R-02 of the
+  [risk register](doc/SECURITY_REVIEW.md). Sealing 1 MiB takes about half
+  the time it took in 0.1.1 on the machine of the README.
+- `tool/timing_check.dart` measures the running time of the secret-dependent
+  operations with a statistical test in the style of dudect. The risk
+  register has the results and their limits.
+
+Added:
+
+- `Lms.verify`, verification of LMS signatures for every parameter set of
+  SP 800-208. Signing is not provided, on purpose.
+- `MlKem1024KeyCodec` and `MlDsa87KeyCodec`, which read and write keys as
+  PKCS #8 and SubjectPublicKeyInfo, in DER and PEM, as RFC 9935 and RFC 9881
+  specify.
+- `MlKem1024.keyPairFromDecapsulationKey` and
+  `MlDsa87.keyPairFromPrivateKey`, which rebuild and check a key pair from
+  an expanded private key.
+- `MlKem1024KeyPair.seed` and `MlDsa87KeyPair.seed`.
+- The audit reads `pubspec.yaml` and reports cryptography packages in
+  `dependencies` and `dependency_overrides`.
+- A third audit severity, `note`, and `--fail-on=note`.
+
+Testing:
+
+- NIST ACVP vectors for SHA-384, SHA-512 and LMS, and Project Wycheproof
+  vectors for AES-256-GCM, ML-KEM-1024 and ML-DSA-87. No defect was found.
+- Key files are exchanged with OpenSSL in both directions.
+- A Flutter app in `tool/flutter_check` runs a self-test on iOS and Android.
+- The benchmark reports the median and the 5th and 95th percentiles.
+
+Changed:
+
+- The summary line of the audit and its JSON output gain a count of notes.
+- The audit no longer reports the names of LMS parameter sets, which contain
+  the name of their hash function.
+
+No API was removed and no cryptographic output changed, so code written for
+0.1.1 keeps working.
+
 ## 0.1.1
 
 - ML-KEM-1024 and ML-DSA-87 no longer divide secret values. Modular

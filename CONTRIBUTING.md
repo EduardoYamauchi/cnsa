@@ -1,0 +1,64 @@
+# Contributing
+
+Thank you for looking at this. The most useful contribution is a review of
+the cryptographic code by someone who knows the field, and a report of
+anything that looks wrong is welcome even without a fix.
+
+## Security problems
+
+Do not open a public issue. Follow [SECURITY.md](SECURITY.md).
+
+## Scope
+
+The package implements CNSA 2.0 and nothing else. A pull request that adds
+another algorithm, another parameter set or a runtime dependency will be
+declined, however well it is written. The README lists what is left out and
+why.
+
+## Before opening a pull request
+
+```sh
+dart format .
+dart analyze --fatal-infos
+dart test
+dart test -p chrome
+dart test -p chrome -c dart2wasm
+dart run cnsa:audit lib bin example benchmark tool pubspec.yaml
+```
+
+CI checks formatting with Dart 3.12.0, because the formatter's output
+changes between SDK releases.
+
+A change to `lib/` also needs:
+
+- Tests. CI fails when line coverage of `lib/` drops below 99%.
+- A citation. Functions name the section or algorithm of the standard they
+  implement.
+- Arithmetic that is correct on the web, where integers are doubles: no
+  intermediate value above 53 bits and no reliance on 64-bit wraparound.
+- No branch, array index, division or early exit that depends on a secret.
+  If the change touches code that handles secrets, run the timing check on
+  a quiet machine and include its output:
+
+  ```sh
+  dart compile exe tool/timing_check.dart -o /tmp/timing_check
+  /tmp/timing_check
+  ```
+
+- An entry in [CHANGELOG.md](CHANGELOG.md), and a line in the
+  [risk register](doc/SECURITY_REVIEW.md) if the change affects a risk.
+
+Everything in the repository is written in English.
+
+## How releases happen
+
+A maintainer bumps the version, pushes a tag `vX.Y.Z` and approves the
+publishing job in GitHub Actions. pub.dev accepts the upload through a
+short-lived OIDC token for this repository. Nobody holds a publishing
+secret.
+
+## Response times
+
+Issues get a first answer within a week. The project has one maintainer, so
+please be patient with larger reviews. If you would like to help maintain
+the package, say so in an issue.

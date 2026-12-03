@@ -19,16 +19,18 @@ You should get a first answer within a week.
 
 In scope:
 
-- Output that differs from FIPS 203, FIPS 204, FIPS 197, SP 800-38D or
-  FIPS 180-4.
-- Accepting a forged signature, an invalid key or a tampered ciphertext.
+- Output that differs from FIPS 203, FIPS 204, FIPS 197, SP 800-38D,
+  FIPS 180-4, SP 800-208, RFC 9935 or RFC 9881.
+- Accepting a forged signature, an invalid key, a malformed key file or a
+  tampered ciphertext.
+- Running time that depends on a secret, with a measurement that shows it.
 - Leaking key material through exceptions, logs or return values.
 - Weak or misused randomness.
 
 Known and documented, so not treated as vulnerabilities by themselves:
 
-- Timing side channels that come from the Dart runtime. Dart gives no
-  constant-time guarantees.
+- Timing side channels that come from the Dart runtime and that no change
+  to this package could remove. Dart gives no constant-time guarantees.
 - Key material that stays in memory after use. Dart cannot reliably erase it.
 
 A concrete attack that exploits one of these is still worth reporting.

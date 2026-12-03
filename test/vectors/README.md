@@ -22,6 +22,8 @@ Cryptographic Validation Protocol.
 | `ml_dsa_87_sigver.json` | ML-DSA-sigVer-FIPS204 | 45 |
 | `sha2_384.json` | SHA2-384-1.0 | 137 |
 | `sha2_512.json` | SHA2-512-1.0 | 1029 |
+| `lms_sigver.json` | LMS-sigVer-1.0 | 8 |
+| `lms_sigver_sp800_208.json` | LMS-sigVer-SP800-208 | 8 |
 
 The subset keeps every test group for ML-KEM-1024 and ML-DSA-87 and drops the
 other parameter sets. The HashML-DSA groups (`preHash` set to `preHash`) are
@@ -34,6 +36,9 @@ all 1024 for SHA-512. They also keep the Monte Carlo case and the four large
 data cases of each suite. The large data cases hash between 1 GiB and 8 GiB
 each, so they only run when the environment variable `CNSA_LARGE_DATA_TESTS`
 is set.
+
+The LMS files keep every signature verification case of both suites, with
+the public key of each group.
 
 There are no ACVP vectors for AES-256-GCM here. The sample that ACVP-Server
 publishes for `ACVP-AES-GCM-1.0` only has 128-bit keys. AES-256-GCM is

@@ -1,0 +1,29 @@
+name: Audit result is wrong
+description: The audit command reported something it should not, or missed something.
+labels: [audit]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Package version
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options:
+        - It reported code that does not use the algorithm
+        - It missed an algorithm outside CNSA 2.0
+        - It missed or misjudged a package in pubspec.yaml
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: The line or dependency
+      description: The line of code or the pubspec entry, and the output of the audit for it.
+      render: text
+    validations:
+      required: true
