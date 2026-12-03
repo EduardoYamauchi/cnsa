@@ -1,27 +1,76 @@
 # cnsa
 
+Minimal pure Dart implementation of the CNSA 2.0 cryptography suite, with a
+command that finds everything else in your code.
+
 [![pub.dev](https://img.shields.io/pub/v/cnsa?logo=dart&label=pub.dev)](https://pub.dev/packages/cnsa)
 [![pub points](https://img.shields.io/pub/points/cnsa?logo=dart&label=pub%20points)](https://pub.dev/packages/cnsa/score)
-[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Dart SDK](https://img.shields.io/badge/Dart-%5E3.9.0-0175c2?logo=dart)](pubspec.yaml)
-[![platforms](https://img.shields.io/badge/platforms-VM%20%7C%20Flutter%20%7C%20JS%20%7C%20Wasm-0175c2)](#testing)
-
 [![CI](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml/badge.svg)](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/EduardoYamauchi/cnsa/badge)](https://securityscorecards.dev/viewer/?uri=github.com/EduardoYamauchi/cnsa)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 [![NIST ACVP](https://img.shields.io/badge/NIST%20ACVP-240%20of%20240%20vectors-2ea043)](#testing)
 [![interop](https://img.shields.io/badge/interop-OpenSSL%203.6-2ea043?logo=openssl)](#testing)
 [![coverage](https://img.shields.io/badge/coverage-99%25%20enforced%20in%20CI-2ea043)](#project-signals)
 [![dependencies](https://img.shields.io/badge/dependencies-0-2ea043)](pubspec.yaml)
+[![platforms](https://img.shields.io/badge/platforms-VM%20%7C%20Flutter%20%7C%20JS%20%7C%20Wasm-0175c2)](#testing)
+[![audit](https://img.shields.io/badge/independent%20audit-none%20yet-bf8700)](#security)
+[![FIPS 140-3](https://img.shields.io/badge/FIPS%20140--3-not%20validated-bf8700)](#security)
 
-[![audit](https://img.shields.io/badge/independent%20audit-none%20yet-bf8700)](#limitations)
-[![FIPS 140-3](https://img.shields.io/badge/FIPS%20140--3-not%20validated-bf8700)](#limitations)
+- **Only CNSA 2.0.** ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384 and
+  SHA-512. Each one at the single strength the suite approves, so there is no
+  parameter to choose and no weaker option to pick by accident.
+- **Pure Dart, zero dependencies.** Runs on mobile, desktop, server and the
+  web, compiled to JavaScript or WebAssembly.
+- **Checked against the standards.** All 240 NIST ACVP vectors for these
+  parameter sets pass, and keys and signatures interoperate with OpenSSL.
+- **Audits your project.** `dart run cnsa:audit` reports MD5, SHA-1, SHA-256,
+  RSA, ECDSA, X25519 and every other algorithm outside the suite.
+- **Readable.** The code follows the FIPS documents and cites the algorithm
+  number each function implements.
 
-The CNSA 2.0 algorithm suite in pure Dart, and nothing else.
+Not independently audited yet. See [Security](#security) before you rely on
+it.
+
+## Quick start
+
+```sh
+dart pub add cnsa
+```
+
+```dart
+import 'dart:convert';
+
+import 'package:cnsa/cnsa.dart';
+
+void main() {
+  // Bob publishes an encapsulation key.
+  final bob = MlKem1024.generateKeyPair();
+
+  // Alice derives a shared secret from it and encrypts a message.
+  final sent = MlKem1024.encapsulate(bob.encapsulationKey);
+  final nonce = Aes256Gcm.generateNonce();
+  final sealed = Aes256Gcm(sent.sharedSecret).seal(
+    nonce: nonce,
+    plaintext: utf8.encode('hello, post-quantum world'),
+  );
+
+  // Bob recovers the same secret from the ciphertext and decrypts.
+  final secret = MlKem1024.decapsulate(bob.decapsulationKey, sent.ciphertext);
+  final opened = Aes256Gcm(secret).open(nonce: nonce, ciphertext: sealed);
+
+  print(utf8.decode(opened)); // hello, post-quantum world
+}
+```
+
+[`example/cnsa_example.dart`](example/cnsa_example.dart) adds signatures to
+the same exchange, so Alice knows the key really is Bob's.
+
+## What CNSA 2.0 is
 
 CNSA 2.0 is the list of algorithms the NSA requires for US national security
-systems. It is short, and every algorithm comes with exactly one approved
-strength. This package follows the same rule: there is no parameter set to
-choose and no weaker option to pick by accident.
+systems. It replaces RSA and elliptic curves with algorithms designed to
+resist quantum computers, and it is short:
 
 | Purpose | Algorithm | Standard | API |
 | --- | --- | --- | --- |
@@ -30,60 +79,14 @@ choose and no weaker option to pick by accident.
 | Authenticated encryption | AES-256-GCM | FIPS 197, SP 800-38D | `Aes256Gcm` |
 | Hashing | SHA-384, SHA-512 | FIPS 180-4 | `Sha384`, `Sha512` |
 
-It has no dependencies and runs on every Dart platform: mobile, desktop,
-server and the web (JavaScript and WebAssembly).
-
-## Status
-
-> **Not audited.** This package has not been reviewed by an independent
-> party and is not FIPS 140-3 validated. It is a young implementation. Do not
-> use it to protect data that matters until people who do this for a living
-> have looked at it.
-
-What can be said today is that the code matches the standards byte for byte
-on every official test vector it was given. See [Testing](#testing) for the
-details. Correct output is necessary for security. It is not sufficient, and
-the [limitations](#limitations) below are real.
-
-## Project signals
-
-These are facts you can check, not promises. Each one links to its evidence.
-
-| Signal | What it means | Evidence |
-| --- | --- | --- |
-| NIST ACVP vectors | All 240 official cases for ML-KEM-1024 and pure ML-DSA-87 pass | [`test/acvp`](test/acvp), run on every commit |
-| Independent implementation | Keys, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
-| Line coverage | 99.8% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
-| Platforms | The same tests pass on the Dart VM, JavaScript and WebAssembly, on the oldest supported SDK and the newest | [CI test matrix](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
-| Supply chain | No runtime dependencies. Every GitHub Action is pinned to a commit hash and kept current by Dependabot | [`pubspec.yaml`](pubspec.yaml), [`.github`](.github) |
-| Releases | Published from CI with a short-lived OIDC token, behind a manual approval. No publishing secret is stored anywhere | [`publish.yml`](.github/workflows/publish.yml) |
-| Repository health | OpenSSF Scorecard runs weekly and on every push | [Scorecard report](https://securityscorecards.dev/viewer/?uri=github.com/EduardoYamauchi/cnsa) |
-| Vulnerability reports | Private reporting is enabled | [SECURITY.md](SECURITY.md) |
-| Static analysis | Strict analyzer settings, zero warnings, every public member documented | [`analysis_options.yaml`](analysis_options.yaml) |
-| Known risks | Tracked in the open, with severity and status | [Risk register](doc/SECURITY_REVIEW.md) |
-
-And the two signals that are missing:
-
-| Signal | State |
-| --- | --- |
-| Independent security audit | None yet |
-| FIPS 140-3 validation | Not validated, and a pure Dart library is unlikely to ever be |
-
-## Install
-
-```sh
-dart pub add cnsa
-```
-
-```dart
-import 'package:cnsa/cnsa.dart';
-```
+The suite also lists LMS and XMSS for signing firmware. They are
+[not implemented yet](#what-is-left-out).
 
 ## Usage
 
 All inputs and outputs are `Uint8List`.
 
-### Key establishment with ML-KEM-1024
+### ML-KEM-1024 shared secrets
 
 A KEM lets two parties agree on a secret over a channel an attacker can read.
 The receiver publishes an encapsulation key. The sender uses it to produce a
@@ -114,7 +117,7 @@ about the private key.
 ML-KEM does not tell you who you are talking to. Sign the encapsulation key
 with ML-DSA-87 if you need that.
 
-### Signatures with ML-DSA-87
+### ML-DSA-87 signatures
 
 ```dart
 final signer = MlDsa87.generateKeyPair();
@@ -143,7 +146,7 @@ Signing is hedged by default, which means fresh randomness goes into every
 signature. Pass `deterministic: true` if you need the same input to always
 give the same signature.
 
-### Encryption with AES-256-GCM
+### AES-256-GCM encryption
 
 ```dart
 final key = Aes256Gcm.generateKey();
@@ -171,11 +174,7 @@ Never use a nonce twice with the same key. Doing so breaks both the
 confidentiality and the authenticity of GCM. With random nonces, change the
 key before 2^32 messages.
 
-The 32-byte secret from ML-KEM-1024 is a valid AES-256 key, so the two fit
-together directly. [`example/cnsa_example.dart`](example/cnsa_example.dart)
-shows a complete signed and encrypted exchange.
-
-### Hashing with SHA-384 and SHA-512
+### SHA-384 and SHA-512 hashing
 
 ```dart
 final digest = Sha384.hash(data);
@@ -187,7 +186,7 @@ final hasher = Sha512()
 final digest512 = hasher.digest();
 ```
 
-### Storing keys as seeds
+### Keys from seeds
 
 Both key pairs can be rebuilt from a short seed, which is easier to store
 than the full private key. A seed is as sensitive as the private key.
@@ -205,24 +204,58 @@ incorrectly, for example with a nonce of the wrong length, raises an
 `ArgumentError`. `MlDsa87.verify` returns `false` for any signature it does
 not accept.
 
-## Sizes
+### Sizes
 
 All sizes are in bytes.
 
-| ML-KEM-1024 | Size |
-| --- | --- |
-| Encapsulation key (public) | 1568 |
-| Decapsulation key (private) | 3168 |
-| Ciphertext | 1568 |
-| Shared secret | 32 |
-| Seed | 64 |
+| | Public key | Private key | Output | Seed |
+| --- | --- | --- | --- | --- |
+| ML-KEM-1024 | 1568 | 3168 | 1568 ciphertext, 32 shared secret | 64 |
+| ML-DSA-87 | 2592 | 4896 | 4627 signature | 32 |
 
-| ML-DSA-87 | Size |
+## Audit your project
+
+Moving to CNSA 2.0 starts with knowing what you use today. The audit command
+reads the Dart source of a project and reports every algorithm outside the
+suite.
+
+```sh
+dart run cnsa:audit
+```
+
+```text
+lib/auth/token.dart:18:22  warning  sha2-short  SHA-224, SHA-256 and the truncated SHA-512 variants are not part of CNSA 2.0. Use SHA-384 or SHA-512.
+lib/auth/token.dart:31:17  warning  rsa  RSA is not quantum-resistant and is not part of CNSA 2.0. Use ML-KEM-1024 for key establishment and ML-DSA-87 for signatures.
+lib/cache/etag.dart:9:19  error  md5  MD5 is broken. Use SHA-384 or SHA-512.
+
+1 error and 2 warnings in 57 files.
+```
+
+It exits with code 1 when it finds something, so it works as a CI gate:
+
+```yaml
+- run: dart run cnsa:audit lib
+```
+
+| Option | Effect |
 | --- | --- |
-| Public key | 2592 |
-| Private key | 4896 |
-| Signature | 4627 |
-| Seed | 32 |
+| `[paths]` | Files or directories to check. Default: the current directory |
+| `--format=json` | Machine-readable output |
+| `--fail-on=error` | Only broken algorithms fail the run. Also `warning` (default) and `never` |
+| `--list-rules` | Print every rule |
+
+Broken algorithms (MD5, SHA-1, DES, RC4) are errors. Everything else outside
+the suite is a warning: shorter SHA-2 and AES variants, other ciphers, RSA,
+elliptic curves, Diffie-Hellman, and post-quantum algorithms or parameter
+sets that CNSA 2.0 did not pick.
+
+To accept a finding, put `// cnsa-audit: ignore` on the line or on the line
+above. `// cnsa-audit: ignore-file` covers a whole file.
+
+The audit matches names in code and string literals and skips comments. A
+finding is a place to review, not proof of a problem. A clean report does not
+prove compliance either: it cannot see algorithms chosen at runtime, native
+code, or what your server negotiates over TLS.
 
 ## What is left out
 
@@ -240,6 +273,60 @@ Anything CNSA 2.0 does not list is absent on purpose.
   firmware and software signing. They are not implemented yet. Signature
   verification is planned. Signing is unlikely to ever be added, because
   SP 800-208 expects the private key to live in a hardware module.
+
+## Security
+
+This package has not been reviewed by an independent party and is not
+FIPS 140-3 validated. What can be shown today is that its output matches the
+standards on every official vector it was given. That is necessary for
+security, and it is not sufficient.
+
+### Project signals
+
+These are facts you can check. Each one links to its evidence.
+
+| Signal | What it means | Evidence |
+| --- | --- | --- |
+| NIST ACVP vectors | All 240 official cases for ML-KEM-1024 and pure ML-DSA-87 pass | [`test/acvp`](test/acvp), run on every commit |
+| Independent implementation | Keys, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
+| Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
+| Platforms | The same tests pass on the Dart VM, JavaScript and WebAssembly, on the oldest supported SDK and the newest | [CI test matrix](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
+| Supply chain | No runtime dependencies. Every GitHub Action is pinned to a commit hash and kept current by Dependabot | [`pubspec.yaml`](pubspec.yaml), [`.github`](.github) |
+| Releases | Published from CI with a short-lived OIDC token, behind a manual approval. No publishing secret is stored anywhere | [`publish.yml`](.github/workflows/publish.yml) |
+| Repository health | OpenSSF Scorecard runs weekly and on every push | [Scorecard report](https://securityscorecards.dev/viewer/?uri=github.com/EduardoYamauchi/cnsa) |
+| Vulnerability reports | Private reporting is enabled | [SECURITY.md](SECURITY.md) |
+| Static analysis | Strict analyzer settings, zero warnings, every public member documented | [`analysis_options.yaml`](analysis_options.yaml) |
+| Self-audit | The package passes its own CNSA 2.0 audit in CI | [CI analyze job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
+| Known risks | Tracked in the open, with severity and status | [Risk register](doc/SECURITY_REVIEW.md) |
+
+Two signals are missing: an independent security audit, and FIPS 140-3
+validation, which a pure Dart library is unlikely to ever get.
+
+### Constant-timeness
+
+Dart offers no way to guarantee constant-time execution. The JIT, the garbage
+collector and integer division all get in the way. The code compares tags and
+selects the ML-KEM rejection secret without branching on secrets, but that is
+best effort. If an attacker can measure how long your private key operations
+take, assume this package leaks. The
+[risk register](doc/SECURITY_REVIEW.md) lists the specific weaknesses and
+what is planned for each.
+
+### Memory
+
+Dart cannot reliably erase memory. Keys may stay in the heap until the
+garbage collector reuses the space.
+
+### Randomness
+
+Keys and nonces come from `Random.secure()`. The package is only as good as
+the platform's random number generator.
+
+### Supply chain
+
+There are no runtime dependencies, so nothing is pulled into your build
+besides this package. Releases go out from CI through OIDC, which means no
+publishing token exists to be stolen.
 
 ## Testing
 
@@ -277,29 +364,10 @@ part of the published package. The conformance tests skip themselves when
 the files are missing. The OpenSSL tests skip themselves when `openssl` 3.5
 or later is not installed.
 
-## Limitations
+Node.js is not supported. In our test run `Random.secure()` from the Dart SDK
+failed under Node 26, so anything that needs randomness does not work there.
 
-- **No audit and no validation.** Nobody independent has reviewed this code.
-  Using approved algorithms is not the same as using a validated module, and
-  compliance programs usually require the second.
-- **Timing side channels.** Dart offers no way to guarantee constant-time
-  execution. The JIT, the garbage collector and integer division all get in
-  the way. The code compares tags and selects the ML-KEM rejection secret
-  without branching on secrets, but that is best effort. If an attacker can
-  measure how long your private key operations take, assume this package
-  leaks. The [risk register](doc/SECURITY_REVIEW.md) lists the specific
-  weaknesses and what is planned for each.
-- **Secrets in memory.** Dart cannot reliably erase memory. Keys may stay in
-  the heap until the garbage collector reuses the space.
-- **Randomness.** Keys and nonces come from `Random.secure()`. The package is
-  only as good as the platform's random number generator.
-- **Speed.** The code is written to be read. AES-256-GCM in particular is
-  much slower than a native library with hardware support.
-- **Node.js.** Not supported. In our test run `Random.secure()` from the Dart
-  SDK failed under Node 26, so anything that needs randomness does not work
-  there.
-
-## Performance
+## Speed
 
 Measured on an Apple M2 Max with Dart 3.12, compiled ahead of time. Run
 `dart run benchmark/benchmark.dart` for your own numbers.
@@ -314,6 +382,9 @@ Measured on an Apple M2 Max with Dart 3.12, compiled ahead of time. Run
 | ML-DSA-87 verify | 2.3 ms |
 | AES-256-GCM, 1 MiB | 80 ms |
 | SHA-384 or SHA-512, 1 MiB | 12 ms |
+
+The code is written to be read. AES-256-GCM in particular is much slower
+than a native library with hardware support.
 
 ## Design notes
 
