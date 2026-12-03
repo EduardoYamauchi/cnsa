@@ -1,7 +1,20 @@
 # cnsa
 
+[![pub.dev](https://img.shields.io/pub/v/cnsa?logo=dart&label=pub.dev)](https://pub.dev/packages/cnsa)
+[![pub points](https://img.shields.io/pub/points/cnsa?logo=dart&label=pub%20points)](https://pub.dev/packages/cnsa/score)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Dart SDK](https://img.shields.io/badge/Dart-%5E3.9.0-0175c2?logo=dart)](pubspec.yaml)
+[![platforms](https://img.shields.io/badge/platforms-VM%20%7C%20Flutter%20%7C%20JS%20%7C%20Wasm-0175c2)](#testing)
+
 [![CI](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml/badge.svg)](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml)
-[![pub package](https://img.shields.io/pub/v/cnsa.svg)](https://pub.dev/packages/cnsa)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/EduardoYamauchi/cnsa/badge)](https://securityscorecards.dev/viewer/?uri=github.com/EduardoYamauchi/cnsa)
+[![NIST ACVP](https://img.shields.io/badge/NIST%20ACVP-240%20of%20240%20vectors-2ea043)](#testing)
+[![interop](https://img.shields.io/badge/interop-OpenSSL%203.6-2ea043?logo=openssl)](#testing)
+[![coverage](https://img.shields.io/badge/coverage-99%25%20enforced%20in%20CI-2ea043)](#project-signals)
+[![dependencies](https://img.shields.io/badge/dependencies-0-2ea043)](pubspec.yaml)
+
+[![audit](https://img.shields.io/badge/independent%20audit-none%20yet-bf8700)](#limitations)
+[![FIPS 140-3](https://img.shields.io/badge/FIPS%20140--3-not%20validated-bf8700)](#limitations)
 
 The CNSA 2.0 algorithm suite in pure Dart, and nothing else.
 
@@ -31,6 +44,29 @@ What can be said today is that the code matches the standards byte for byte
 on every official test vector it was given. See [Testing](#testing) for the
 details. Correct output is necessary for security. It is not sufficient, and
 the [limitations](#limitations) below are real.
+
+## Project signals
+
+These are facts you can check, not promises. Each one links to its evidence.
+
+| Signal | What it means | Evidence |
+| --- | --- | --- |
+| NIST ACVP vectors | All 240 official cases for ML-KEM-1024 and pure ML-DSA-87 pass | [`test/acvp`](test/acvp), run on every commit |
+| Independent implementation | Keys, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
+| Line coverage | 99.8% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
+| Platforms | The same tests pass on the Dart VM, JavaScript and WebAssembly, on the oldest supported SDK and the newest | [CI test matrix](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
+| Supply chain | No runtime dependencies. Every GitHub Action is pinned to a commit hash and kept current by Dependabot | [`pubspec.yaml`](pubspec.yaml), [`.github`](.github) |
+| Releases | Published from CI with a short-lived OIDC token, behind a manual approval. No publishing secret is stored anywhere | [`publish.yml`](.github/workflows/publish.yml) |
+| Repository health | OpenSSF Scorecard runs weekly and on every push | [Scorecard report](https://securityscorecards.dev/viewer/?uri=github.com/EduardoYamauchi/cnsa) |
+| Vulnerability reports | Private reporting is enabled | [SECURITY.md](SECURITY.md) |
+| Static analysis | Strict analyzer settings, zero warnings, every public member documented | [`analysis_options.yaml`](analysis_options.yaml) |
+
+And the two signals that are missing:
+
+| Signal | State |
+| --- | --- |
+| Independent security audit | None yet |
+| FIPS 140-3 validation | Not validated, and a pure Dart library is unlikely to ever be |
 
 ## Install
 
