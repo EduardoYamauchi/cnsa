@@ -61,7 +61,39 @@ abstract final class MlDsa87 {
       );
     }
     final (publicKey, privateKey) = MlDsaInternal.generateKeyPair(seed);
-    return MlDsa87KeyPair._(publicKey, privateKey);
+    return MlDsa87KeyPair._(publicKey, privateKey, Uint8List.fromList(seed));
+  }
+
+  /// Rebuilds a key pair from a 4896-byte [privateKey] alone.
+  ///
+  /// The public key is recomputed from the secret vectors inside the private
+  /// key. Use this for keys that were stored or received in expanded form.
+  /// The result has no [MlDsa87KeyPair.seed].
+  ///
+  /// The key is checked before it is accepted: the length, the range of the
+  /// secret vectors, and that the other fields of the key agree with the
+  /// public key those vectors determine.
+  ///
+  /// Throws [InvalidKeyException] if any check fails.
+  static MlDsa87KeyPair keyPairFromPrivateKey(Uint8List privateKey) {
+    if (privateKey.length != privateKeyLength) {
+      throw InvalidKeyException(
+        'An ML-DSA-87 private key is $privateKeyLength bytes long, '
+        'got ${privateKey.length} bytes.',
+      );
+    }
+    final copy = Uint8List.fromList(privateKey);
+    final key = DsaPrivateKey.tryDecode(copy);
+    if (key == null) {
+      throw const InvalidKeyException('Malformed ML-DSA-87 private key.');
+    }
+    final publicKey = MlDsaInternal.publicKeyOf(key);
+    if (publicKey == null) {
+      throw const InvalidKeyException(
+        'The parts of the ML-DSA-87 private key do not belong together.',
+      );
+    }
+    return MlDsa87KeyPair._(publicKey, copy, null);
   }
 
   /// Signs [message] with [privateKey] and returns the 4627-byte signature
@@ -160,11 +192,18 @@ abstract final class MlDsa87 {
 
 /// An ML-DSA-87 key pair.
 final class MlDsa87KeyPair {
-  MlDsa87KeyPair._(this.publicKey, this.privateKey);
+  MlDsa87KeyPair._(this.publicKey, this.privateKey, this.seed);
 
   /// The verification key, 2592 bytes. Safe to publish.
   final Uint8List publicKey;
 
   /// The signing key, 4896 bytes. Keep it secret.
   final Uint8List privateKey;
+
+  /// The 32-byte seed the pair was derived from, or `null` when the pair was
+  /// rebuilt from a private key alone.
+  ///
+  /// The seed is the most compact form of the private key and the form the
+  /// standards recommend for storage. Keep it secret.
+  final Uint8List? seed;
 }

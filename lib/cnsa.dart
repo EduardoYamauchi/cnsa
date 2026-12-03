@@ -10,7 +10,9 @@
 /// * [Aes256Gcm] for authenticated encryption (FIPS 197, SP 800-38D).
 /// * [Sha384] and [Sha512] for hashing (FIPS 180-4).
 ///
-/// All byte inputs and outputs are `Uint8List`.
+/// All byte inputs and outputs are `Uint8List`. Keys are the raw bytes the
+/// standards define. [MlKem1024KeyCodec] and [MlDsa87KeyCodec] convert them
+/// to and from the PEM and DER files that other tools exchange.
 ///
 /// The package also ships a command, `dart run cnsa:audit`, that reports
 /// algorithms outside the suite in the source of a project.
@@ -24,6 +26,7 @@ library;
 
 export 'src/aes256_gcm.dart';
 export 'src/errors.dart';
+export 'src/key_codec.dart';
 export 'src/ml_dsa_87.dart';
 export 'src/ml_kem_1024.dart';
 export 'src/sha2.dart';

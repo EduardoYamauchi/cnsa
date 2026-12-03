@@ -157,6 +157,49 @@ void main() {
         expect(rejected, 5);
       });
 
+      test('PKCS #8 and SubjectPublicKeyInfo encodings', () {
+        var privateKeys = 0;
+        for (final group in signWithSeed!) {
+          final encoded = group['privateKeyPkcs8'];
+          if (encoded is! String) continue;
+          final der = hexDecode(encoded);
+          final seed = hexDecode(group['privateSeed']! as String);
+          if (seed.length != MlDsa87.seedLength) {
+            expect(
+              () => MlDsa87KeyCodec.privateKeyFromDer(der),
+              throwsA(isA<InvalidKeyException>()),
+            );
+            continue;
+          }
+          final keyPair = MlDsa87KeyCodec.privateKeyFromDer(der);
+          expect(keyPair.seed, seed);
+          expect(hexEncode(keyPair.publicKey), group['publicKey']);
+          expect(MlDsa87KeyCodec.privateKeyToDer(keyPair), der);
+          privateKeys++;
+        }
+        expect(privateKeys, 27);
+
+        var publicKeys = 0;
+        var rejected = 0;
+        for (final group in verification!) {
+          final der = hexDecode(group['publicKeyDer']! as String);
+          final publicKey = hexDecode(group['publicKey']! as String);
+          if (publicKey.length != MlDsa87.publicKeyLength) {
+            expect(
+              () => MlDsa87KeyCodec.publicKeyFromDer(der),
+              throwsA(isA<InvalidKeyException>()),
+            );
+            rejected++;
+            continue;
+          }
+          expect(MlDsa87KeyCodec.publicKeyFromDer(der), publicKey);
+          expect(MlDsa87KeyCodec.publicKeyToDer(publicKey), der);
+          publicKeys++;
+        }
+        expect(publicKeys, 22);
+        expect(rejected, 4);
+      });
+
       test('verification', () {
         final cases = verification!.expand(casesOf).toList();
         expect(cases, hasLength(241));

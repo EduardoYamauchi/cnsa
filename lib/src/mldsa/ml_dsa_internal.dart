@@ -28,12 +28,52 @@ abstract final class MlDsaInternal {
     final rhoPrime = Uint8List.sublistView(expanded, 32, 96);
     final signingSeed = Uint8List.sublistView(expanded, 96, 128);
 
-    final matrix = dsaExpandMatrix(rho);
     final (s1, s2) = dsaExpandSecrets(rhoPrime);
-    final s1Hat = [for (final s in s1) dsaNtt(DsaPolynomial.fromList(s))];
+    final (t1, t0) = _publicVector(rho, s1, s2);
 
-    // t = A * s1 + s2, then split each coefficient into a public high part
-    // and a private low part.
+    final publicKey = dsaEncodePublicKey(rho, t1);
+    final privateKey = dsaEncodePrivateKey(
+      rho: rho,
+      signingSeed: signingSeed,
+      publicKeyHash: publicKeyHash(publicKey),
+      s1: s1,
+      s2: s2,
+      t0: t0,
+    );
+    return (publicKey, privateKey);
+  }
+
+  /// Recomputes the public key that belongs to the decoded private [key].
+  ///
+  /// Returns `null` when the parts of the private key do not fit together:
+  /// the stored low part of `t` or the stored public key hash differs from
+  /// the value the secret vectors determine. A key made by key generation
+  /// always passes.
+  static Uint8List? publicKeyOf(DsaPrivateKey key) {
+    final (t1, t0) = _publicVector(key.rho, key.s1, key.s2);
+    var difference = 0;
+    for (var i = 0; i < dsaK; i++) {
+      for (var j = 0; j < dsaN; j++) {
+        difference |= t0[i][j] ^ key.t0[i][j];
+      }
+    }
+    final publicKey = dsaEncodePublicKey(key.rho, t1);
+    final hashMatches = constantTimeEquals(
+      publicKeyHash(publicKey),
+      key.publicKeyHash,
+    );
+    return difference == 0 && hashMatches ? publicKey : null;
+  }
+
+  /// Computes `t = A * s1 + s2` and splits each coefficient into a public
+  /// high part and a private low part (FIPS 204, algorithm 6, lines 5 to 6).
+  static (List<DsaPolynomial>, List<DsaPolynomial>) _publicVector(
+    Uint8List rho,
+    List<DsaPolynomial> s1,
+    List<DsaPolynomial> s2,
+  ) {
+    final matrix = dsaExpandMatrix(rho);
+    final s1Hat = [for (final s in s1) dsaNtt(DsaPolynomial.fromList(s))];
     final t1 = <DsaPolynomial>[];
     final t0 = <DsaPolynomial>[];
     for (var i = 0; i < dsaK; i++) {
@@ -48,17 +88,7 @@ abstract final class MlDsaInternal {
       t1.add(high);
       t0.add(low);
     }
-
-    final publicKey = dsaEncodePublicKey(rho, t1);
-    final privateKey = dsaEncodePrivateKey(
-      rho: rho,
-      signingSeed: signingSeed,
-      publicKeyHash: publicKeyHash(publicKey),
-      s1: s1,
-      s2: s2,
-      t0: t0,
-    );
-    return (publicKey, privateKey);
+    return (t1, t0);
   }
 
   /// The 64-byte hash `tr` of [publicKey] that binds signatures to the key.

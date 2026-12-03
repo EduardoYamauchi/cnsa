@@ -74,7 +74,56 @@ abstract final class MlKem1024 {
       Uint8List.sublistView(seed, 0, 32),
       Uint8List.sublistView(seed, 32),
     );
-    return MlKem1024KeyPair._(encapsulationKey, decapsulationKey);
+    return MlKem1024KeyPair._(
+      encapsulationKey,
+      decapsulationKey,
+      Uint8List.fromList(seed),
+    );
+  }
+
+  /// Rebuilds a key pair from a 3168-byte [decapsulationKey] alone.
+  ///
+  /// The decapsulation key of FIPS 203 embeds its encapsulation key, so the
+  /// pair can be recovered without the seed. Use this for keys that were
+  /// stored or received in expanded form. The result has no
+  /// [MlKem1024KeyPair.seed].
+  ///
+  /// The key is checked before it is accepted: the length, the hash stored
+  /// inside it, the embedded encapsulation key, and that a secret
+  /// encapsulated to that key decapsulates to the same value.
+  ///
+  /// Throws [InvalidKeyException] if any check fails.
+  static MlKem1024KeyPair keyPairFromDecapsulationKey(
+    Uint8List decapsulationKey,
+  ) {
+    if (!MlKemInternal.isValidDecapsulationKey(decapsulationKey)) {
+      throw const InvalidKeyException(
+        'Not a valid ML-KEM-1024 decapsulation key.',
+      );
+    }
+    final key = Uint8List.fromList(decapsulationKey);
+    final encapsulationKey = key.sublist(
+      kemPkeDecryptionKeyLength,
+      kemPkeDecryptionKeyLength + kemEncapsulationKeyLength,
+    );
+    if (!MlKemInternal.isValidEncapsulationKey(encapsulationKey)) {
+      throw const InvalidKeyException(
+        'The ML-KEM-1024 decapsulation key embeds an invalid encapsulation '
+        'key.',
+      );
+    }
+    final (sharedSecret, ciphertext) = MlKemInternal.encapsulate(
+      encapsulationKey,
+      secureRandomBytes(kemSymmetricLength),
+    );
+    final recovered = MlKemInternal.decapsulate(key, ciphertext);
+    if (!constantTimeEquals(recovered, sharedSecret)) {
+      throw const InvalidKeyException(
+        'The two halves of the ML-KEM-1024 decapsulation key do not belong '
+        'together.',
+      );
+    }
+    return MlKem1024KeyPair._(encapsulationKey, key, null);
   }
 
   /// Creates a shared secret and the ciphertext that carries it to the owner
@@ -133,13 +182,20 @@ abstract final class MlKem1024 {
 
 /// An ML-KEM-1024 key pair.
 final class MlKem1024KeyPair {
-  MlKem1024KeyPair._(this.encapsulationKey, this.decapsulationKey);
+  MlKem1024KeyPair._(this.encapsulationKey, this.decapsulationKey, this.seed);
 
   /// The public key, 1568 bytes. Safe to publish.
   final Uint8List encapsulationKey;
 
   /// The private key, 3168 bytes. Keep it secret.
   final Uint8List decapsulationKey;
+
+  /// The 64-byte seed the pair was derived from, or `null` when the pair was
+  /// rebuilt from a decapsulation key alone.
+  ///
+  /// The seed is the most compact form of the private key and the form the
+  /// standards recommend for storage. Keep it secret.
+  final Uint8List? seed;
 }
 
 /// The result of [MlKem1024.encapsulate].

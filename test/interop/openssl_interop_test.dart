@@ -244,4 +244,170 @@ void main() {
       expect(openssl(verify('plain.sig', contextOption)), isFalse);
     });
   }, skip: skipReason);
+
+  group('OpenSSL key files', () {
+    /// The three private key formats of RFC 9935 and RFC 9881, by the names
+    /// OpenSSL gives them.
+    const formats = ['seed-only', 'priv-only', 'seed-priv'];
+
+    for (final format in formats) {
+      test('ML-KEM-1024 private key written by OpenSSL as $format', () {
+        expect(
+          openssl([
+            'genpkey',
+            '-algorithm',
+            'ML-KEM-1024',
+            '-provparam',
+            'ml-kem.output_formats=$format',
+            '-out',
+            'kem.pem',
+          ]),
+          isTrue,
+        );
+        expect(
+          openssl(['pkey', '-in', 'kem.pem', '-pubout', '-out', 'kem.pub']),
+          isTrue,
+        );
+
+        final keyPair = MlKem1024KeyCodec.privateKeyFromPem(
+          File(path('kem.pem')).readAsStringSync(),
+        );
+        final publicKey = MlKem1024KeyCodec.publicKeyFromPem(
+          File(path('kem.pub')).readAsStringSync(),
+        );
+        expect(keyPair.encapsulationKey, publicKey);
+        expect(keyPair.seed, format == 'priv-only' ? isNull : hasLength(64));
+
+        // The imported key must work against OpenSSL's copy of it.
+        final sent = MlKem1024.encapsulate(publicKey);
+        write('ciphertext.bin', sent.ciphertext);
+        expect(
+          openssl([
+            'pkeyutl',
+            '-decap',
+            '-inkey',
+            'kem.pem',
+            '-in',
+            'ciphertext.bin',
+            '-secret',
+            'secret.bin',
+          ]),
+          isTrue,
+        );
+        expect(read('secret.bin'), sent.sharedSecret);
+        expect(
+          MlKem1024.decapsulate(keyPair.decapsulationKey, sent.ciphertext),
+          sent.sharedSecret,
+        );
+      });
+
+      test('ML-DSA-87 private key written by OpenSSL as $format', () {
+        expect(
+          openssl([
+            'genpkey',
+            '-algorithm',
+            'ML-DSA-87',
+            '-provparam',
+            'ml-dsa.output_formats=$format',
+            '-out',
+            'dsa.pem',
+          ]),
+          isTrue,
+        );
+        expect(
+          openssl(['pkey', '-in', 'dsa.pem', '-pubout', '-out', 'dsa.pub']),
+          isTrue,
+        );
+
+        final keyPair = MlDsa87KeyCodec.privateKeyFromPem(
+          File(path('dsa.pem')).readAsStringSync(),
+        );
+        expect(
+          keyPair.publicKey,
+          MlDsa87KeyCodec.publicKeyFromPem(
+            File(path('dsa.pub')).readAsStringSync(),
+          ),
+        );
+        expect(keyPair.seed, format == 'priv-only' ? isNull : hasLength(32));
+
+        final message = pattern(200, 51);
+        write('message.bin', message);
+        write('ours.sig', MlDsa87.sign(keyPair.privateKey, message));
+        expect(
+          openssl([
+            'pkeyutl',
+            '-verify',
+            '-pubin',
+            '-inkey',
+            'dsa.pub',
+            '-in',
+            'message.bin',
+            '-sigfile',
+            'ours.sig',
+          ]),
+          isTrue,
+        );
+      });
+    }
+
+    test('OpenSSL reads the key files this package writes', () {
+      final kem = MlKem1024.generateKeyPair();
+      final dsa = MlDsa87.generateKeyPair();
+      final expandedKem = MlKem1024.keyPairFromDecapsulationKey(
+        kem.decapsulationKey,
+      );
+      final expandedDsa = MlDsa87.keyPairFromPrivateKey(dsa.privateKey);
+
+      final files = {
+        'kem': (
+          MlKem1024KeyCodec.privateKeyToPem(kem),
+          MlKem1024KeyCodec.publicKeyToPem(kem.encapsulationKey),
+        ),
+        'kem-expanded': (
+          MlKem1024KeyCodec.privateKeyToPem(expandedKem),
+          MlKem1024KeyCodec.publicKeyToPem(kem.encapsulationKey),
+        ),
+        'dsa': (
+          MlDsa87KeyCodec.privateKeyToPem(dsa),
+          MlDsa87KeyCodec.publicKeyToPem(dsa.publicKey),
+        ),
+        'dsa-expanded': (
+          MlDsa87KeyCodec.privateKeyToPem(expandedDsa),
+          MlDsa87KeyCodec.publicKeyToPem(dsa.publicKey),
+        ),
+      };
+
+      for (final MapEntry(key: name, value: (privatePem, publicPem))
+          in files.entries) {
+        File(path('$name.pem')).writeAsStringSync(privatePem);
+        File(path('$name.pub')).writeAsStringSync(publicPem);
+
+        // OpenSSL derives the public key from our private key file. It must
+        // be the public key we wrote ourselves.
+        expect(
+          openssl([
+            'pkey',
+            '-in',
+            '$name.pem',
+            '-pubout',
+            '-out',
+            '$name.derived',
+          ]),
+          isTrue,
+          reason: name,
+        );
+        expect(
+          File(path('$name.derived')).readAsStringSync(),
+          publicPem,
+          reason: name,
+        );
+        // And it must accept our public key file as it is.
+        expect(
+          openssl(['pkey', '-pubin', '-in', '$name.pub', '-noout']),
+          isTrue,
+          reason: name,
+        );
+      }
+    });
+  }, skip: skipReason);
 }
