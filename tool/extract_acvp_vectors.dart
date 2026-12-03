@@ -4,7 +4,8 @@
 // ML-KEM and ML-DSA. This tool keeps only what applies to this package:
 // ML-KEM-1024 and ML-DSA-87 in pure mode. The pre-hash variant HashML-DSA is
 // left out because the package does not implement it. It also keeps the
-// SHA-384 and SHA-512 cases whose length is a whole number of bytes.
+// SHA-384 and SHA-512 cases whose length is a whole number of bytes, and
+// the LMS signature verification cases.
 //
 // Usage:
 //
@@ -103,6 +104,25 @@ void main(List<String> arguments) {
     ],
     keepGroup: _isPureMlDsa,
   );
+  for (final (suite, output) in const [
+    ('LMS-sigVer-1.0', 'lms_sigver.json'),
+    ('LMS-sigVer-SP800-208', 'lms_sigver_sp800_208.json'),
+  ]) {
+    _extract(
+      inputDirectory: inputDirectory,
+      commit: commit,
+      suite: suite,
+      output: output,
+      groupFields: const ['lmsMode', 'lmOtsMode', 'publicKey'],
+      testFields: const [
+        'tcId',
+        'testPassed',
+        'reason',
+        'message',
+        'signature',
+      ],
+    );
+  }
   _extractSha(
     inputDirectory: inputDirectory,
     commit: commit,
@@ -205,8 +225,8 @@ void _extract({
   required String inputDirectory,
   required String commit,
   required String suite,
-  required String parameterSet,
   required String output,
+  String? parameterSet,
   required List<String> testFields,
   List<String> groupFields = const [],
   bool Function(Map<String, Object?> group)? keepGroup,
@@ -219,7 +239,9 @@ void _extract({
   for (final group
       in (document['testGroups']! as List<Object?>)
           .cast<Map<String, Object?>>()) {
-    if (group['parameterSet'] != parameterSet) continue;
+    if (parameterSet != null && group['parameterSet'] != parameterSet) {
+      continue;
+    }
     if (keepGroup != null && !keepGroup(group)) continue;
     final tests = [
       for (final test

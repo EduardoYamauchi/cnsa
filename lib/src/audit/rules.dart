@@ -99,7 +99,11 @@ final List<AuditRule> cnsaAuditRules = List.unmodifiable([
   AuditRule(
     id: 'sha2-short',
     severity: AuditSeverity.warning,
-    pattern: r'sha[-_]?(?:224|256)(?![0-9])|sha[-_]?512[-_/]?(?:224|256)',
+    // The LMS parameter sets of SP 800-208 are named after SHA-256, as in
+    // LMS_SHA256_M24_H10. LMS is part of CNSA 2.0, so those are not reported.
+    pattern:
+        r'(?<!lms_?)(?<!lmots_?)(?<!lm_)sha[-_]?(?:224|256)(?![0-9])|'
+        r'sha[-_]?512[-_/]?(?:224|256)',
     problem:
         'SHA-224, SHA-256 and the truncated SHA-512 variants are not '
         'part of CNSA 2.0.',

@@ -57,6 +57,7 @@ void main() {
       "const alg = 'ML-KEM-512';": ['ml-kem-level'],
       'final s = MlDsa65.sign(key, m);': ['ml-dsa-level'],
       "const alg = 'ML-DSA-44';": ['ml-dsa-level'],
+      "const digest = 'sha256'; // not an LMS parameter set": ['sha2-short'],
       'final k = Kyber1024();': ['pre-standard-pqc'],
       'final s = Dilithium5();': ['pre-standard-pqc'],
       'final s = SlhDsa.shake256f();': ['other-pqc'],
@@ -80,6 +81,9 @@ void main() {
       "const alg = 'ML-KEM-1024';",
       'final s = MlDsa87.sign(key, message);',
       "const alg = 'ML-DSA-87';",
+      'final ok = Lms.verify(publicKey, message, signature);',
+      "const parameters = 'LMS_SHA256_M24_H10';",
+      'const oneTime = lmotsSha256N24W8; const tree = LM_SHA256_M32_H5;',
       // Words that merely contain an algorithm name
       'final description = universal.parsable;',
       'const DESCRIPTION = 1;',
