@@ -15,6 +15,9 @@ topics:
 environment:
   sdk: ^3.9.0
 
+executables:
+  cnsa_audit: audit
+
 dev_dependencies:
   lints: ^6.0.0
   test: ^1.25.0

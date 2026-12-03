@@ -12,6 +12,9 @@
 ///
 /// All byte inputs and outputs are `Uint8List`.
 ///
+/// The package also ships a command, `dart run cnsa:audit`, that reports
+/// algorithms outside the suite in the source of a project.
+///
 /// Data that fails a cryptographic check raises a [CnsaException]. Misuse of
 /// the API, such as a nonce of the wrong length, raises an [ArgumentError].
 ///

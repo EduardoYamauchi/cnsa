@@ -31,6 +31,8 @@ jobs:
           sdk: stable
       - run: dart pub get
       - run: dart analyze --fatal-infos
+      - name: Audit the package with its own CNSA 2.0 audit
+        run: dart run cnsa:audit lib bin example benchmark
       - run: dart doc --dry-run
       - run: dart pub publish --dry-run
 
