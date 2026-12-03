@@ -17,8 +17,9 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           # The formatter's output changes between SDK releases, so the check
-          # is pinned to one version. Format with this version before pushing.
-          sdk: '3.12.0'
+          # is pinned to one version: the stable release pub.dev scored the
+          # package with at the time. Format with this version before pushing.
+          sdk: '3.14.2'
       - run: dart format --output=none --set-exit-if-changed .
 
   analyze:

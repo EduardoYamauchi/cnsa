@@ -26,8 +26,9 @@ dart test -p chrome -c dart2wasm
 dart run cnsa:audit lib bin example benchmark tool pubspec.yaml
 ```
 
-CI checks formatting with Dart 3.12.0, because the formatter's output
-changes between SDK releases.
+CI checks formatting with Dart 3.14.2, because the formatter's output
+changes between SDK releases and pub.dev scores the package with the latest
+stable one. An older SDK lays out a few test files differently.
 
 A change to `lib/` also needs:
 

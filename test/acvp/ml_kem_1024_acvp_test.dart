@@ -66,35 +66,28 @@ void main() {
       }
     }, skip: encapDecap == null ? missingVectors : null);
 
-    test(
-      'decapsulation, including implicit rejection',
-      () {
-        final cases = casesFor('decapsulation');
-        expect(cases, hasLength(10));
-        expect(
-          cases.where((testCase) => testCase['testPassed'] == false),
-          isNotEmpty,
-          reason: 'the suite should contain modified ciphertexts',
+    test('decapsulation, including implicit rejection', () {
+      final cases = casesFor('decapsulation');
+      expect(cases, hasLength(10));
+      expect(
+        cases.where((testCase) => testCase['testPassed'] == false),
+        isNotEmpty,
+        reason: 'the suite should contain modified ciphertexts',
+      );
+      for (final testCase in cases) {
+        final decapsulationKey = hexDecode(testCase['dk']! as String);
+        expect(MlKemInternal.isValidDecapsulationKey(decapsulationKey), isTrue);
+        final sharedSecret = MlKemInternal.decapsulate(
+          decapsulationKey,
+          hexDecode(testCase['c']! as String),
         );
-        for (final testCase in cases) {
-          final decapsulationKey = hexDecode(testCase['dk']! as String);
-          expect(
-            MlKemInternal.isValidDecapsulationKey(decapsulationKey),
-            isTrue,
-          );
-          final sharedSecret = MlKemInternal.decapsulate(
-            decapsulationKey,
-            hexDecode(testCase['c']! as String),
-          );
-          expect(
-            hexEncode(sharedSecret),
-            (testCase['k']! as String).toLowerCase(),
-            reason: 'tcId ${testCase['tcId']} (${testCase['reason']})',
-          );
-        }
-      },
-      skip: encapDecap == null ? missingVectors : null,
-    );
+        expect(
+          hexEncode(sharedSecret),
+          (testCase['k']! as String).toLowerCase(),
+          reason: 'tcId ${testCase['tcId']} (${testCase['reason']})',
+        );
+      }
+    }, skip: encapDecap == null ? missingVectors : null);
 
     test('encapsulation key check', () {
       final cases = casesFor('encapsulationKeyCheck');

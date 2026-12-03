@@ -6,13 +6,13 @@ change.
 
     python3 tool/build_charts.py
 
-writes <name>-light.html and <name>-dark.html into doc/images. Turn each
+writes <name>-dark.html into doc/images. Turn each
 one into a PNG with a headless browser, 1600 x 900 at scale factor 2, for
 example:
 
     chrome --headless=new --hide-scrollbars --force-device-scale-factor=2 \\
-        --window-size=1600,900 --screenshot=doc/images/speed-light.png \\
-        doc/images/speed-light.html
+        --window-size=1600,900 --screenshot=doc/images/speed-dark.png \\
+        doc/images/speed-dark.html
 
 The HTML files are intermediate and are not committed.
 """
@@ -28,17 +28,6 @@ W, H = 1600, 900
 LEFT, RIGHT = 64, 1536
 
 THEMES = {
-    "light": {
-        "surface": "#ffffff",
-        "text": "#191919",
-        "muted": "#666666",
-        "grid": "#e4e4e4",
-        "tile": "#f5f5f5",
-        "band": "#257de0",
-        "s1": "#257de0",
-        "s2": "#f47230",
-        "s3": "#00b894",
-    },
     "dark": {
         "surface": "#191919",
         "text": "#efefef",

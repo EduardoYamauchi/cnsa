@@ -63,69 +63,61 @@ void main() {
       }
     }, skip: keyGeneration == null ? missingVectors : null);
 
-    test(
-      'signature generation',
-      () {
-        var count = 0;
-        for (final group in signatureGeneration!) {
-          for (final testCase in casesOf(group)) {
-            final key = DsaPrivateKey.tryDecode(
-              hexDecode(testCase['sk']! as String),
-            )!;
-            // Deterministic groups use an all-zero randomizer.
-            final randomizer = group['deterministic'] == true
-                ? Uint8List(32)
-                : hexDecode(testCase['rnd']! as String);
-            final signature = MlDsaInternal.sign(
-              key,
-              _messageRepresentative(group, testCase, key.publicKeyHash),
-              randomizer,
-            );
-            expect(
-              hexEncode(signature),
-              (testCase['signature']! as String).toLowerCase(),
-              reason: 'tgId ${group['tgId']}, tcId ${testCase['tcId']}',
-            );
-            count++;
-          }
+    test('signature generation', () {
+      var count = 0;
+      for (final group in signatureGeneration!) {
+        for (final testCase in casesOf(group)) {
+          final key = DsaPrivateKey.tryDecode(
+            hexDecode(testCase['sk']! as String),
+          )!;
+          // Deterministic groups use an all-zero randomizer.
+          final randomizer = group['deterministic'] == true
+              ? Uint8List(32)
+              : hexDecode(testCase['rnd']! as String);
+          final signature = MlDsaInternal.sign(
+            key,
+            _messageRepresentative(group, testCase, key.publicKeyHash),
+            randomizer,
+          );
+          expect(
+            hexEncode(signature),
+            (testCase['signature']! as String).toLowerCase(),
+            reason: 'tgId ${group['tgId']}, tcId ${testCase['tcId']}',
+          );
+          count++;
         }
-        expect(count, 90);
-      },
-      skip: signatureGeneration == null ? missingVectors : null,
-    );
+      }
+      expect(count, 90);
+    }, skip: signatureGeneration == null ? missingVectors : null);
 
-    test(
-      'signature verification',
-      () {
-        var accepted = 0;
-        var rejected = 0;
-        for (final group in signatureVerification!) {
-          for (final testCase in casesOf(group)) {
-            final publicKey = hexDecode(testCase['pk']! as String);
-            final isValid = MlDsaInternal.verify(
-              publicKey,
-              _messageRepresentative(
-                group,
-                testCase,
-                MlDsaInternal.publicKeyHash(publicKey),
-              ),
-              hexDecode(testCase['signature']! as String),
-            );
-            expect(
-              isValid,
-              testCase['testPassed'],
-              reason:
-                  'tgId ${group['tgId']}, tcId ${testCase['tcId']} '
-                  '(${testCase['reason']})',
-            );
-            isValid ? accepted++ : rejected++;
-          }
+    test('signature verification', () {
+      var accepted = 0;
+      var rejected = 0;
+      for (final group in signatureVerification!) {
+        for (final testCase in casesOf(group)) {
+          final publicKey = hexDecode(testCase['pk']! as String);
+          final isValid = MlDsaInternal.verify(
+            publicKey,
+            _messageRepresentative(
+              group,
+              testCase,
+              MlDsaInternal.publicKeyHash(publicKey),
+            ),
+            hexDecode(testCase['signature']! as String),
+          );
+          expect(
+            isValid,
+            testCase['testPassed'],
+            reason:
+                'tgId ${group['tgId']}, tcId ${testCase['tcId']} '
+                '(${testCase['reason']})',
+          );
+          isValid ? accepted++ : rejected++;
         }
-        expect(accepted + rejected, 45);
-        expect(accepted, greaterThan(0));
-        expect(rejected, greaterThan(0));
-      },
-      skip: signatureVerification == null ? missingVectors : null,
-    );
+      }
+      expect(accepted + rejected, 45);
+      expect(accepted, greaterThan(0));
+      expect(rejected, greaterThan(0));
+    }, skip: signatureVerification == null ? missingVectors : null);
   });
 }

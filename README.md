@@ -284,10 +284,7 @@ one.
 Quantum resistance costs bytes. Next to the classical algorithms that
 CNSA 2.0 replaces, keys and signatures are 4 to 48 times larger:
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/sizes-dark.png">
-  <img alt="Dot plot of sizes in bytes on a log scale. ML-KEM-1024 public key and ciphertext 1,568. ML-DSA-87 public key 2,592 and signature 4,627. P-384 public key 97 and signature 96. RSA-3072 384 for each." src="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/sizes-light.png">
-</picture>
+![Dot plot of sizes in bytes on a log scale. ML-KEM-1024 public key and ciphertext 1,568. ML-DSA-87 public key 2,592 and signature 4,627. P-384 public key 97 and signature 96. RSA-3072 384 for each.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/sizes-dark.png)
 
 ## Audit your project
 
@@ -387,10 +384,7 @@ it is not sufficient.
 
 These are facts you can check. Each one links to its evidence.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/evidence-dark.png">
-  <img alt="Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 11 operations. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer." src="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/evidence-light.png">
-</picture>
+![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 11 operations. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/evidence-dark.png)
 
 | Signal | What it means | Evidence |
 | --- | --- | --- |
@@ -436,10 +430,7 @@ the style of [dudect](https://eprint.iacr.org/2016/1123). It times an
 operation on two classes of input that differ only in secret data and
 compares the two with Welch's t-test.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/timing-dark.png">
-  <img alt="Dot plot of the t statistic of the timing check, three runs per case. The eleven secret-dependent cases stay below the threshold of 4.5. The control with an early exit is near 2000." src="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/timing-light.png">
-</picture>
+![Dot plot of the t statistic of the timing check, three runs per case. The eleven secret-dependent cases stay below the threshold of 4.5. The control with an early exit is near 2000.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/timing-dark.png)
 
 | Operation | Classes | Result |
 | --- | --- | --- |
@@ -556,10 +547,7 @@ Measured on an Apple M2 Max with macOS 27.2.1 and Dart 3.12.0, compiled
 ahead of time, on 2026-12-03. Each operation is timed call by call for about
 one second. Lower is better.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/speed-dark.png">
-  <img alt="Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle. The same numbers are in the tables below." src="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/speed-light.png">
-</picture>
+![Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle. The same numbers are in the tables below.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/speed-dark.png)
 
 | Operation | Median | 5th to 95th percentile |
 | --- | --- | --- |
