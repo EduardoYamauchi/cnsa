@@ -10,3 +10,6 @@ coverage/
 # The tests that need them skip themselves when the files are missing.
 test/vectors/*.json
 test/vectors/wycheproof/
+
+# A Flutter app used to test the package on phones.
+tool/flutter_check/

@@ -1,6 +1,9 @@
 include: package:lints/recommended.yaml
 
 analyzer:
+  # A Flutter app. It needs the Flutter SDK, so `flutter analyze` checks it.
+  exclude:
+    - tool/flutter_check/**
   language:
     strict-casts: true
     strict-inference: true
