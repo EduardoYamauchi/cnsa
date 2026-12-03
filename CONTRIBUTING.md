@@ -53,7 +53,9 @@ Everything in the repository is written in English.
 ## How releases happen
 
 A maintainer bumps the version, pushes a tag `vX.Y.Z` and approves the
-publishing job in GitHub Actions. pub.dev accepts the upload through a
+publishing job in GitHub Actions. The charts of the README are loaded from
+that tag, so a release that changes the numbers also runs
+`tool/build_charts.py` and updates the tag in the image addresses. pub.dev accepts the upload through a
 short-lived OIDC token for this repository. Nobody holds a publishing
 secret.
 

@@ -35,6 +35,14 @@ jobs:
         run: dart run cnsa:audit lib bin example benchmark tool pubspec.yaml
       - run: dart doc --dry-run
       - run: dart pub publish --dry-run
+      # pub.dev scores formatting with the latest stable SDK, which can
+      # disagree with the pinned version of the Format job. This step shows
+      # the difference without failing the build.
+      - name: Formatting as pub.dev scores it
+        continue-on-error: true
+        run: |
+          dart format lib bin example benchmark/benchmark.dart test tool/*.dart
+          git diff --exit-code
 
   coverage:
     name: Coverage

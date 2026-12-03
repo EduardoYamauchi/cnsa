@@ -14,5 +14,8 @@ test/vectors/wycheproof/
 # A Flutter app used to test the package on phones.
 tool/flutter_check/
 
+# The charts of the README. It loads them from GitHub.
+doc/images/
+
 # A benchmark of the classical algorithms, with a dependency of its own.
 benchmark/baseline/

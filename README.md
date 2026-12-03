@@ -281,6 +281,14 @@ An LMS signature is between 780 and 9324 bytes, depending on the parameter
 set. The public key is 56 bytes with a 256-bit hash and 48 with a 192-bit
 one.
 
+Quantum resistance costs bytes. Next to the classical algorithms that
+CNSA 2.0 replaces, keys and signatures are 4 to 48 times larger:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/sizes-dark.png">
+  <img alt="Dot plot of sizes in bytes on a log scale. ML-KEM-1024 public key and ciphertext 1,568. ML-DSA-87 public key 2,592 and signature 4,627. P-384 public key 97 and signature 96. RSA-3072 384 for each." src="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/sizes-light.png">
+</picture>
+
 ## Audit your project
 
 Moving to CNSA 2.0 starts with knowing what you use today. The audit command
@@ -379,6 +387,11 @@ it is not sufficient.
 
 These are facts you can check. Each one links to its evidence.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/evidence-dark.png">
+  <img alt="Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 11 operations. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer." src="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/evidence-light.png">
+</picture>
+
 | Signal | What it means | Evidence |
 | --- | --- | --- |
 | NIST ACVP vectors | All 1422 cases pass: ML-KEM-1024, pure ML-DSA-87, SHA-384, SHA-512 and LMS verification | [`test/acvp`](test/acvp), run on every commit |
@@ -422,6 +435,11 @@ Reading the code is not enough, so the timing is also measured.
 the style of [dudect](https://eprint.iacr.org/2016/1123). It times an
 operation on two classes of input that differ only in secret data and
 compares the two with Welch's t-test.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/timing-dark.png">
+  <img alt="Dot plot of the t statistic of the timing check, three runs per case. The eleven secret-dependent cases stay below the threshold of 4.5. The control with an early exit is near 2000." src="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/timing-light.png">
+</picture>
 
 | Operation | Classes | Result |
 | --- | --- | --- |
@@ -537,6 +555,11 @@ failed under Node 26, so anything that needs randomness does not work there.
 Measured on an Apple M2 Max with macOS 27.2.1 and Dart 3.12.0, compiled
 ahead of time, on 2026-12-03. Each operation is timed call by call for about
 one second. Lower is better.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/speed-dark.png">
+  <img alt="Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle. The same numbers are in the tables below." src="https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/speed-light.png">
+</picture>
 
 | Operation | Median | 5th to 95th percentile |
 | --- | --- | --- |
