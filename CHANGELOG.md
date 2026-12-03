@@ -9,6 +9,9 @@ Testing:
   AES-GCM messages. Each run feeds about 38,000 damaged inputs from a fixed
   seed on the Dart VM, JavaScript and WebAssembly. A run of 1.5 million
   inputs found no defect.
+- `doc/public_api.txt` lists the public API with full signatures, and CI
+  fails when the source and that file disagree. A breaking change now needs
+  a visible edit of the snapshot.
 
 ## 0.2.0
 

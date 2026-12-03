@@ -400,6 +400,7 @@ These are facts you can check. Each one links to its evidence.
 | Releases | Published from CI with a short-lived OIDC token, behind a manual approval. No publishing secret is stored anywhere | [`publish.yml`](.github/workflows/publish.yml) |
 | Repository health | OpenSSF Scorecard runs weekly and on every push | [Scorecard report](https://securityscorecards.dev/viewer/?uri=github.com/EduardoYamauchi/cnsa) |
 | Vulnerability reports | Private reporting is enabled | [SECURITY.md](SECURITY.md) |
+| API stability | The public API is pinned by a snapshot. CI fails when the source and the snapshot disagree | [`doc/public_api.txt`](doc/public_api.txt), [`tool/api_snapshot.dart`](tool/api_snapshot.dart) |
 | Static analysis | Strict analyzer settings, zero warnings, every public member documented | [`analysis_options.yaml`](analysis_options.yaml) |
 | No division on secrets | The ML-KEM and ML-DSA code contains no `%` or `~/`, the cause of KyberSlash. A test fails if one comes back | [`test/no_division_test.dart`](test/no_division_test.dart) |
 | No secret table index | AES is bit-sliced and GHASH multiplies without tables | [`aes256.dart`](lib/src/internal/aes256.dart), [`ghash.dart`](lib/src/internal/ghash.dart) |
@@ -657,6 +658,11 @@ These decisions are settled and will carry into 1.0:
   and `MlDsa87KeyCodec`. Adding a format later does not change the core API.
 - A key pair keeps its seed, and private key files are written as seeds.
 - There is no runtime choice of algorithm or parameter set.
+
+[`doc/public_api.txt`](doc/public_api.txt) lists every public class, method
+and constant with its signature. CI compares it with the source on every
+commit, so the API cannot change without an edit of that file showing up in
+review.
 
 Still open before 1.0: the rule names and the JSON output of the audit, and
 anything an independent review asks to change.

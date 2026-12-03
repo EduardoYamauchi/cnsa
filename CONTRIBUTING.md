@@ -25,6 +25,7 @@ dart test
 dart test -p chrome
 dart test -p chrome -c dart2wasm
 dart run cnsa:audit lib bin example benchmark tool pubspec.yaml
+dart run tool/api_snapshot.dart --check
 ```
 
 CI checks formatting with Dart 3.14.2, because the formatter's output
@@ -50,6 +51,10 @@ A change to `lib/` also needs:
   /tmp/timing_check
   ```
 
+- When the public API changes, an updated snapshot:
+  `dart run tool/api_snapshot.dart --write`. Review the difference in
+  `doc/public_api.txt`. A removed or changed line is a breaking change and
+  needs a reason.
 - An entry in [CHANGELOG.md](CHANGELOG.md), and a line in the
   [risk register](doc/SECURITY_REVIEW.md) if the change affects a risk.
 

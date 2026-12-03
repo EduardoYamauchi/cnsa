@@ -1,0 +1,108 @@
+# Public API of package:cnsa/cnsa.dart.
+#
+# Written by `dart run tool/api_snapshot.dart --write`. Do not edit by hand.
+# CI compares this file with the source. A difference means the public API
+# changed: check that the change is intended, then update this file in the
+# same commit. Removing or changing a line is a breaking change.
+
+final class Aes256Gcm
+  Aes256Gcm(Uint8List key)
+  static Uint8List generateKey()
+  static Uint8List generateNonce()
+  static const int keyLength = 32
+  static const int maxPlaintextLength = 0xfffffffe0
+  static const int nonceLength = 12
+  Uint8List open({required Uint8List nonce, required Uint8List ciphertext, Uint8List? associatedData})
+  Uint8List seal({required Uint8List nonce, required Uint8List plaintext, Uint8List? associatedData})
+  static const int tagLength = 16
+
+final class AuthenticationException extends CnsaException
+  const AuthenticationException(super.message)
+
+sealed class CnsaException implements Exception
+  const CnsaException(this.message)
+  final String message
+  String toString()
+
+final class InvalidCiphertextException extends CnsaException
+  const InvalidCiphertextException(super.message)
+
+final class InvalidKeyException extends CnsaException
+  const InvalidKeyException(super.message)
+
+abstract final class Lms
+  static bool verify(Uint8List publicKey, Uint8List message, Uint8List signature)
+
+abstract final class MlDsa87
+  static MlDsa87KeyPair generateKeyPair()
+  static MlDsa87KeyPair keyPairFromPrivateKey(Uint8List privateKey)
+  static MlDsa87KeyPair keyPairFromSeed(Uint8List seed)
+  static const int maxContextLength = 255
+  static const int privateKeyLength = dsaPrivateKeyLength
+  static const int publicKeyLength = dsaPublicKeyLength
+  static const int seedLength = dsaSeedLength
+  static Uint8List sign(Uint8List privateKey, Uint8List message, {Uint8List? context, bool deterministic = false})
+  static const int signatureLength = dsaSignatureLength
+  static bool verify(Uint8List publicKey, Uint8List message, Uint8List signature, {Uint8List? context})
+
+abstract final class MlDsa87KeyCodec
+  static MlDsa87KeyPair privateKeyFromDer(Uint8List der)
+  static MlDsa87KeyPair privateKeyFromPem(String pem)
+  static Uint8List privateKeyToDer(MlDsa87KeyPair keyPair)
+  static String privateKeyToPem(MlDsa87KeyPair keyPair)
+  static Uint8List publicKeyFromDer(Uint8List der)
+  static Uint8List publicKeyFromPem(String pem)
+  static Uint8List publicKeyToDer(Uint8List publicKey)
+  static String publicKeyToPem(Uint8List publicKey)
+
+final class MlDsa87KeyPair
+  final Uint8List privateKey
+  final Uint8List publicKey
+  final Uint8List? seed
+
+abstract final class MlKem1024
+  static const int ciphertextLength = kemCiphertextLength
+  static Uint8List decapsulate(Uint8List decapsulationKey, Uint8List ciphertext)
+  static const int decapsulationKeyLength = kemDecapsulationKeyLength
+  static MlKem1024Encapsulation encapsulate(Uint8List encapsulationKey)
+  static const int encapsulationKeyLength = kemEncapsulationKeyLength
+  static MlKem1024KeyPair generateKeyPair()
+  static MlKem1024KeyPair keyPairFromDecapsulationKey(Uint8List decapsulationKey)
+  static MlKem1024KeyPair keyPairFromSeed(Uint8List seed)
+  static const int seedLength = 64
+  static const int sharedSecretLength = kemSymmetricLength
+
+final class MlKem1024Encapsulation
+  final Uint8List ciphertext
+  final Uint8List sharedSecret
+
+abstract final class MlKem1024KeyCodec
+  static MlKem1024KeyPair privateKeyFromDer(Uint8List der)
+  static MlKem1024KeyPair privateKeyFromPem(String pem)
+  static Uint8List privateKeyToDer(MlKem1024KeyPair keyPair)
+  static String privateKeyToPem(MlKem1024KeyPair keyPair)
+  static Uint8List publicKeyFromDer(Uint8List der)
+  static Uint8List publicKeyFromPem(String pem)
+  static Uint8List publicKeyToDer(Uint8List encapsulationKey)
+  static String publicKeyToPem(Uint8List encapsulationKey)
+
+final class MlKem1024KeyPair
+  final Uint8List decapsulationKey
+  final Uint8List encapsulationKey
+  final Uint8List? seed
+
+sealed class Sha2
+  static const int blockLength = 128
+  Uint8List digest()
+  final int digestLength
+  void update(List<int> data)
+
+final class Sha384 extends Sha2
+  Sha384()
+  static Uint8List hash(List<int> data)
+  static const int length = 48
+
+final class Sha512 extends Sha2
+  Sha512()
+  static Uint8List hash(List<int> data)
+  static const int length = 64
