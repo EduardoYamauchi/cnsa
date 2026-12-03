@@ -94,6 +94,39 @@ void main() {
       expect(audit(['--fail-on=never', project.path]).exitCode, 0);
     });
 
+    test('reads the dependencies of pubspec.yaml', () {
+      write('lib/modern.dart', 'final digest = Sha384.hash(bytes);\n');
+      write(
+        'pubspec.yaml',
+        'name: app\ndependencies:\n  crypto: any\n  cnsa: any\n',
+      );
+
+      final notesOnly = audit([project.path]);
+      expect(notesOnly.exitCode, 0);
+      expect(
+        notesOnly.stdout,
+        contains('pubspec.yaml:3:3  note  dependency-crypto'),
+      );
+      expect(
+        notesOnly.stdout,
+        contains('0 errors and 0 warnings, 1 note in 2 files.'),
+      );
+      expect(audit(['--fail-on=note', project.path]).exitCode, 1);
+
+      write('packages/core/pubspec.yaml', 'dependencies:\n  x25519: any\n');
+      final withWarning = audit([project.path]);
+      expect(withWarning.exitCode, 1);
+      expect(
+        withWarning.stdout,
+        contains(
+          'packages/core/pubspec.yaml:2:3  warning  dependency-outside-suite',
+        ),
+      );
+
+      final singleFile = audit(['${project.path}/pubspec.yaml']);
+      expect(singleFile.stdout, contains('1 note in 1 file.'));
+    });
+
     test('prints help and the rule list', () {
       final help = audit(['--help']);
       expect(help.exitCode, 0);
@@ -103,6 +136,7 @@ void main() {
       expect(rules.exitCode, 0);
       expect(rules.stdout, contains('md5'));
       expect(rules.stdout, contains('ml-kem-level'));
+      expect(rules.stdout, contains('dependency-outside-suite'));
     });
 
     test('exits with 64 on bad arguments', () {

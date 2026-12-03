@@ -8,6 +8,10 @@ enum AuditSeverity {
 
   /// The algorithm may be sound, but it is not part of CNSA 2.0.
   warning,
+
+  /// Something to review that is not a problem by itself. A note never makes
+  /// the audit fail.
+  note,
 }
 
 /// One thing the audit looks for in source code.
@@ -200,5 +204,38 @@ final List<AuditRule> cnsaAuditRules = List.unmodifiable([
     pattern: r'slh[-_ ]?dsa|sphincs|falcon[-_ ]?(?:512|1024|padded)|fn[-_]dsa',
     problem: 'SLH-DSA and Falcon are not part of CNSA 2.0.',
     advice: _useSignature,
+  ),
+]);
+
+/// The rules applied to the package names in the `dependencies` of a
+/// `pubspec.yaml`.
+///
+/// Every name below was checked to exist on pub.dev. A dependency is a place
+/// to review: the source rules say which algorithms the project calls.
+final List<AuditRule> cnsaDependencyRules = List.unmodifiable([
+  AuditRule(
+    id: 'dependency-outside-suite',
+    severity: AuditSeverity.warning,
+    pattern:
+        '^(?:blake2b|dart_des|ecdsa|ed25519_edwards|elliptic|fast_rsa|kyber|'
+        'md5_plugin|pinenacl|post_quantum|rc4|rsa_encrypt|secp256k1|'
+        'simple_rsa|tripledes|x25519|xkyber_crypto)\$',
+    caseSensitive: true,
+    problem:
+        'This package is built around algorithms that are not part of '
+        'CNSA 2.0.',
+    advice: 'Replace it with the CNSA 2.0 algorithm for the same job.',
+  ),
+  AuditRule(
+    id: 'dependency-crypto',
+    severity: AuditSeverity.note,
+    pattern:
+        '^(?:basic_utils|cipherlib|crypto|crypto_keys|cryptography|'
+        'cryptography_flutter|cryptography_plus|dart_pg|encrypt|'
+        'flutter_sodium|hashlib|liboqs|native_crypto|openpgp|oqs|'
+        'pointycastle|pqcrypto|sodium|sodium_libs|steel_crypt|webcrypto)\$',
+    caseSensitive: true,
+    problem: 'This package provides cryptography beyond CNSA 2.0.',
+    advice: 'Check that the project only uses CNSA 2.0 algorithms from it.',
   ),
 ]);

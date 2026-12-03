@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:cnsa/src/audit/options.dart';
+import 'package:cnsa/src/audit/pubspec.dart';
 import 'package:cnsa/src/audit/report.dart';
 import 'package:cnsa/src/audit/rules.dart';
 import 'package:cnsa/src/audit/scanner.dart';
@@ -82,6 +83,40 @@ void main() {
       expect(withError.failsAt(AuditSeverity.error), isTrue);
       expect(withError.failsAt(null), isFalse);
     });
+
+    test('counts notes apart and only fails on them when asked', () {
+      final report = AuditReport(
+        findings: scanPubspec(
+          'pubspec.yaml',
+          'dependencies:\n  crypto: any\n  hashlib: any\n',
+        ),
+        filesScanned: 1,
+      );
+      expect(report.noteCount, 2);
+      expect(report.warningCount, 0);
+      expect(
+        report.toText(),
+        endsWith('0 errors and 0 warnings, 2 notes in 1 file.'),
+      );
+      expect((jsonDecode(report.toJson()) as Map<String, Object?>)['notes'], 2);
+      expect(report.failsAt(AuditSeverity.warning), isFalse);
+      expect(report.failsAt(AuditSeverity.error), isFalse);
+      expect(report.failsAt(AuditSeverity.note), isTrue);
+    });
+
+    test('uses the singular for one note', () {
+      final report = AuditReport(
+        findings: [
+          ...scanSource('lib/a.dart', 'final d = sha256;'),
+          ...scanPubspec('pubspec.yaml', 'dependencies:\n  crypto: any\n'),
+        ],
+        filesScanned: 2,
+      );
+      expect(
+        report.toText(),
+        endsWith('0 errors and 1 warning, 1 note in 2 files.'),
+      );
+    });
   });
 
   group('AuditOptions', () {
@@ -114,6 +149,10 @@ void main() {
       expect(
         AuditOptions.parse(const ['--fail-on=warning']).failOn,
         AuditSeverity.warning,
+      );
+      expect(
+        AuditOptions.parse(const ['--fail-on=note']).failOn,
+        AuditSeverity.note,
       );
       expect(AuditOptions.parse(const ['--fail-on=never']).failOn, isNull);
       expect(AuditOptions.parse(const ['--help']).showHelp, isTrue);

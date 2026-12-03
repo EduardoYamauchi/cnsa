@@ -41,6 +41,8 @@ final class AuditOptions {
           format = AuditFormat.text;
         case '--format=json':
           format = AuditFormat.json;
+        case '--fail-on=note':
+          failOn = AuditSeverity.note;
         case '--fail-on=warning':
           failOn = AuditSeverity.warning;
         case '--fail-on=error':
@@ -82,15 +84,18 @@ final class AuditOptions {
 
   /// The text printed for `--help`.
   static const String usage = '''
-Finds cryptographic algorithms outside CNSA 2.0 in Dart source code.
+Finds cryptographic algorithms outside CNSA 2.0 in Dart source code and
+cryptography packages in the dependencies of pubspec.yaml.
 
 Usage: dart run cnsa:audit [options] [paths]
 
-Paths are files or directories. The default is the current directory.
+Paths are files or directories. The default is the current directory. In a
+directory the audit reads every .dart file and every pubspec.yaml.
 
 Options:
   --format=text|json            Output format. Default: text.
-  --fail-on=warning|error|never Lowest severity that gives exit code 1.
+  --fail-on=note|warning|error|never
+                                Lowest severity that gives exit code 1.
                                 Default: warning.
   --list-rules                  Print the rules and exit.
   -h, --help                    Print this text and exit.
@@ -101,17 +106,20 @@ Silence a line with a comment on it or on the line above:
   // cnsa-audit: ignore
 Silence a whole file with a comment anywhere in it:
   // cnsa-audit: ignore-file
+In pubspec.yaml the same comments start with #.
 
-The audit reads names in code and string literals. It skips comments. A
-finding is a place to review, not proof of a problem, and a clean report
-does not prove that a project is compliant.''';
+The audit reads names in code and string literals. It skips comments. In
+pubspec.yaml it reads dependencies and dependency_overrides, not
+dev_dependencies and not the packages those dependencies bring in. A note
+never changes the exit code. A finding is a place to review, not proof of a
+problem, and a clean report does not prove that a project is compliant.''';
 
   /// The text printed for `--list-rules`.
   static String describeRules() {
     final buffer = StringBuffer();
-    for (final rule in cnsaAuditRules) {
+    for (final rule in [...cnsaAuditRules, ...cnsaDependencyRules]) {
       buffer.writeln(
-        '${rule.id.padRight(18)} ${rule.severity.name.padRight(8)} '
+        '${rule.id.padRight(25)} ${rule.severity.name.padRight(8)} '
         '${rule.problem} ${rule.advice}',
       );
     }

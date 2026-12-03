@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:cnsa/src/audit/options.dart';
+import 'package:cnsa/src/audit/pubspec.dart';
 import 'package:cnsa/src/audit/report.dart';
 import 'package:cnsa/src/audit/scanner.dart';
 
@@ -42,7 +43,7 @@ void main(List<String> arguments) {
       return;
     }
     if (type == FileSystemEntityType.directory) {
-      _collectDartFiles(Directory(path), files);
+      _collectFiles(Directory(path), files);
     } else {
       files.add(File(path));
     }
@@ -58,7 +59,12 @@ void main(List<String> arguments) {
       // Not readable as text. There is nothing to audit in it.
       continue;
     }
-    findings.addAll(scanSource(_displayPath(file.path), content));
+    final path = _displayPath(file.path);
+    findings.addAll(
+      _name(file) == pubspecFileName
+          ? scanPubspec(path, content)
+          : scanSource(path, content),
+    );
   }
 
   final report = AuditReport(findings: findings, filesScanned: files.length);
@@ -69,21 +75,24 @@ void main(List<String> arguments) {
   if (report.failsAt(options.failOn)) exitCode = 1;
 }
 
-/// Adds every `.dart` file under [directory] to [files], skipping hidden
-/// directories and build output.
-void _collectDartFiles(Directory directory, List<File> files) {
+/// Adds every `.dart` file and every `pubspec.yaml` under [directory] to
+/// [files], skipping hidden directories and build output.
+void _collectFiles(Directory directory, List<File> files) {
   for (final entity in directory.listSync(followLinks: false)) {
-    final name = entity.uri.pathSegments.lastWhere(
-      (segment) => segment.isNotEmpty,
-    );
+    final name = _name(entity);
     if (entity is Directory) {
       if (name.startsWith('.') || _skippedDirectories.contains(name)) continue;
-      _collectDartFiles(entity, files);
-    } else if (entity is File && name.endsWith('.dart')) {
+      _collectFiles(entity, files);
+    } else if (entity is File &&
+        (name.endsWith('.dart') || name == pubspecFileName)) {
       files.add(entity);
     }
   }
 }
+
+/// The last segment of the path of [entity].
+String _name(FileSystemEntity entity) =>
+    entity.uri.pathSegments.lastWhere((segment) => segment.isNotEmpty);
 
 String _displayPath(String path) =>
     path.startsWith('./') ? path.substring(2) : path;

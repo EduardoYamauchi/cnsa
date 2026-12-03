@@ -20,6 +20,9 @@ final class AuditReport {
   /// Number of findings with severity [AuditSeverity.warning].
   int get warningCount => _count(AuditSeverity.warning);
 
+  /// Number of findings with severity [AuditSeverity.note].
+  int get noteCount => _count(AuditSeverity.note);
+
   int _count(AuditSeverity severity) =>
       findings.where((finding) => finding.rule.severity == severity).length;
 
@@ -28,7 +31,8 @@ final class AuditReport {
   bool failsAt(AuditSeverity? threshold) => switch (threshold) {
     null => false,
     AuditSeverity.error => errorCount > 0,
-    AuditSeverity.warning => findings.isNotEmpty,
+    AuditSeverity.warning => errorCount + warningCount > 0,
+    AuditSeverity.note => findings.isNotEmpty,
   };
 
   /// Renders the report for a terminal, one finding per line.
@@ -52,6 +56,7 @@ final class AuditReport {
     'filesScanned': filesScanned,
     'errors': errorCount,
     'warnings': warningCount,
+    'notes': noteCount,
     'findings': [
       for (final finding in findings)
         {
@@ -74,6 +79,11 @@ final class AuditReport {
     }
     final errors = errorCount == 1 ? '1 error' : '$errorCount errors';
     final warnings = warningCount == 1 ? '1 warning' : '$warningCount warnings';
-    return '$errors and $warnings in $files.';
+    final notes = switch (noteCount) {
+      0 => '',
+      1 => ', 1 note',
+      _ => ', $noteCount notes',
+    };
+    return '$errors and $warnings$notes in $files.';
   }
 }
