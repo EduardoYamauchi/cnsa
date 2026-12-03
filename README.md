@@ -290,7 +290,7 @@ one.
 Quantum resistance costs bytes. Next to the classical algorithms that
 CNSA 2.0 replaces, keys and signatures are 4 to 48 times larger:
 
-![Dot plot of sizes in bytes on a log scale. ML-KEM-1024 public key and ciphertext 1,568. ML-DSA-87 public key 2,592 and signature 4,627. P-384 public key 97 and signature 96. RSA-3072 384 for each.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/sizes-dark.png)
+![Dot plot of sizes in bytes on a log scale. ML-KEM-1024 public key and ciphertext 1,568. ML-DSA-87 public key 2,592 and signature 4,627. P-384 public key 97 and signature 96. RSA-3072 384 for each.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v1.0.0/doc/images/sizes-dark.png)
 
 ## Audit your project
 
@@ -390,7 +390,7 @@ it is not sufficient.
 
 These are facts you can check. Each one links to its evidence.
 
-![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 11 operations. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/evidence-dark.png)
+![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 11 operations. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v1.0.0/doc/images/evidence-dark.png)
 
 | Signal | What it means | Evidence |
 | --- | --- | --- |
@@ -438,7 +438,7 @@ the style of [dudect](https://eprint.iacr.org/2016/1123). It times an
 operation on two classes of input that differ only in secret data and
 compares the two with Welch's t-test.
 
-![Dot plot of the t statistic of the timing check, three runs per case. The eleven secret-dependent cases stay below the threshold of 4.5. The control with an early exit is near 2000.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/timing-dark.png)
+![Dot plot of the t statistic of the timing check, three runs per case. The eleven secret-dependent cases stay below the threshold of 4.5. The control with an early exit is near 2000.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v1.0.0/doc/images/timing-dark.png)
 
 | Operation | Classes | Result |
 | --- | --- | --- |
@@ -565,7 +565,7 @@ Measured on an Apple M2 Max with macOS 27.2.1 and Dart 3.12.0, compiled
 ahead of time, on 2026-12-03. Each operation is timed call by call for about
 one second. Lower is better.
 
-![Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle. The same numbers are in the tables below.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v0.2.0/doc/images/speed-dark.png)
+![Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle. The same numbers are in the tables below.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v1.0.0/doc/images/speed-dark.png)
 
 | Operation | Median | 5th to 95th percentile |
 | --- | --- | --- |
@@ -652,10 +652,20 @@ algorithm number they implement, and names follow the FIPS documents.
 
 ## API stability
 
-The package follows semantic versioning. Until 1.0 a minor version may break
-the API, and the changelog says so when it does.
+The package follows semantic versioning. From 1.0.0 the public API is
+stable: a breaking change needs a new major version, and the changelog says
+so when it happens.
 
-These decisions are settled and will carry into 1.0:
+[`doc/public_api.txt`](doc/public_api.txt) lists every public class, method
+and constant with its signature. CI compares it with the source on every
+commit, so the API cannot change without an edit of that file showing up in
+review.
+
+The snapshot also pins what scripts rely on in the audit command: the rule
+identifiers, the severities and the fields of the JSON report. Later
+versions may add rules and fields.
+
+These decisions are part of the stable API:
 
 - Keys, ciphertexts and signatures are `Uint8List` values in the encodings
   of FIPS 203 and FIPS 204. That is what the standards define, what the test
@@ -664,24 +674,13 @@ These decisions are settled and will carry into 1.0:
   and `MlDsa87KeyCodec`. Adding a format later does not change the core API.
 - A key pair keeps its seed, and private key files are written as seeds.
 - There is no runtime choice of algorithm or parameter set.
+- `CnsaException` is `sealed`, so callers can switch over every exception.
+  A new exception type would be a breaking change.
+- `Aes256Gcm.seal` returns the ciphertext followed by the tag as one value.
+  `Aes256Gcm.sealMessage` also picks the nonce and puts it in front.
 
-[`doc/public_api.txt`](doc/public_api.txt) lists every public class, method
-and constant with its signature. CI compares it with the source on every
-commit, so the API cannot change without an edit of that file showing up in
-review.
-
-The snapshot also pins what scripts rely on in the audit command: the rule
-identifiers, the severities and the fields of the JSON report.
-
-Still open before 1.0, because each one would be a breaking change later:
-
-- Whether `CnsaException` stays `sealed`. A sealed type lets callers switch
-  over every exception, and it makes every new exception type a breaking
-  change.
-- Whether `Aes256Gcm.seal` keeps returning the ciphertext and the tag as one
-  value, now that `sealMessage` covers the common case.
-- The final names of the audit rules.
-- Anything an independent review asks to change.
+No independent review has looked at the package yet. If one asks for a
+change that breaks the API, that change will come as a new major version.
 
 ## Contributing
 

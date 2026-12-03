@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
+
+The public API is stable from this version on. `doc/public_api.txt` lists it,
+and a breaking change now needs a new major version. Nothing was removed or
+renamed since 0.2.0, so code written for 0.2.0 keeps working.
+
+Decided before the freeze:
+
+- `CnsaException` stays `sealed`. The set of failures is closed (a rejected
+  key, a rejected ciphertext, a failed authentication), so callers can
+  switch over all of them. A new exception type will be a major version.
+- `Aes256Gcm.seal` keeps returning the ciphertext followed by the tag as one
+  value, which is how RFC 5116 defines the output of an AEAD. `sealMessage`
+  covers the case where the caller does not want to manage a nonce.
+- The names of the audit rules, the severities and the fields of the JSON
+  report are final. Later versions may add rules and fields.
 
 Added:
 

@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-03, for version 0.2.0 and the changes made after it.
+Last updated: 2026-12-03, for version 1.0.0.
 
 ## What was checked
 
