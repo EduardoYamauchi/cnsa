@@ -60,6 +60,7 @@ These are facts you can check, not promises. Each one links to its evidence.
 | Repository health | OpenSSF Scorecard runs weekly and on every push | [Scorecard report](https://securityscorecards.dev/viewer/?uri=github.com/EduardoYamauchi/cnsa) |
 | Vulnerability reports | Private reporting is enabled | [SECURITY.md](SECURITY.md) |
 | Static analysis | Strict analyzer settings, zero warnings, every public member documented | [`analysis_options.yaml`](analysis_options.yaml) |
+| Known risks | Tracked in the open, with severity and status | [Risk register](doc/SECURITY_REVIEW.md) |
 
 And the two signals that are missing:
 
@@ -286,7 +287,8 @@ or later is not installed.
   the way. The code compares tags and selects the ML-KEM rejection secret
   without branching on secrets, but that is best effort. If an attacker can
   measure how long your private key operations take, assume this package
-  leaks.
+  leaks. The [risk register](doc/SECURITY_REVIEW.md) lists the specific
+  weaknesses and what is planned for each.
 - **Secrets in memory.** Dart cannot reliably erase memory. Keys may stay in
   the heap until the garbage collector reuses the space.
 - **Randomness.** Keys and nonces come from `Random.secure()`. The package is
