@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Added:
+
+- `CnsaSelfTest.run()`, a self-test for the device the application runs
+  on. It computes a known answer for SHA-384, SHA-512, AES-256-GCM,
+  ML-KEM-1024, ML-DSA-87 and LMS verification, gives a damaged input to the
+  checks that can refuse one, and checks that the secure random number
+  generator returns two different values. It returns a `SelfTestReport`
+  with one `SelfTestResult` for each check and never throws.
+
 Security:
 
 - `tool/timing_check.dart` now measures 20 secret-dependent operations, up

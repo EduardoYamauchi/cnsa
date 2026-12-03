@@ -18,6 +18,9 @@
 /// The package also ships a command, `dart run cnsa:audit`, that reports
 /// algorithms outside the suite in the source of a project.
 ///
+/// [CnsaSelfTest] runs known answers for every algorithm on the device the
+/// application runs on.
+///
 /// Data that fails a cryptographic check raises a [CnsaException]. Misuse of
 /// the API, such as a nonce of the wrong length, raises an [ArgumentError].
 ///
@@ -31,4 +34,5 @@ export 'src/key_codec.dart';
 export 'src/lms.dart';
 export 'src/ml_dsa_87.dart';
 export 'src/ml_kem_1024.dart';
+export 'src/self_test.dart';
 export 'src/sha2.dart';

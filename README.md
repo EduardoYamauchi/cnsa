@@ -274,6 +274,33 @@ incorrectly, for example with a nonce of the wrong length, raises an
 `ArgumentError`. `MlDsa87.verify` returns `false` for any signature it does
 not accept.
 
+### Self-test on the device
+
+The tests of this package run where it is developed. `CnsaSelfTest.run()`
+runs where your application runs, on the phone, in the browser or on the
+server, with the compiler and the build mode you ship.
+
+```dart
+final report = CnsaSelfTest.run();
+if (!report.passed) {
+  throw StateError('cnsa self-test failed:\n$report');
+}
+```
+
+It computes a known answer for every algorithm and compares it with the
+expected bytes. The checks that can refuse an input also get a damaged one
+and must refuse it: a changed tag, a changed ciphertext, a changed
+signature. The last check asks the secure random number generator for two
+values, which must differ. `run` never throws. A check that throws is
+reported as failed, with the text of what it threw.
+
+The nine checks take about 35 ms in an ahead-of-time build on an Apple M2
+Max. Most of that is one ML-DSA-87 signature of a message picked so that
+signing has to discard 23 attempts, which exercises the rejection loop.
+
+This is not the self-test of a FIPS 140-3 module, and a passing run says
+nothing about side channels.
+
 ### Sizes
 
 All sizes are in bytes.
@@ -400,7 +427,7 @@ These are facts you can check. Each one links to its evidence.
 | Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
 | Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 20 operations, on one machine. ML-DSA key generation varies with the seed, as FIPS 204 specifies | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
 | Fuzzing | About 40,000 damaged inputs reach the decoders on every commit, and none gets an undocumented reaction | [`test/fuzz`](test/fuzz), [Fuzzing](doc/SECURITY_REVIEW.md#fuzzing) |
-| Phones | A Flutter app runs 16 checks on an iOS simulator and an Android emulator. Both pass | [`tool/flutter_check`](tool/flutter_check) |
+| Phones | A Flutter app runs 25 checks on an iOS simulator and an Android emulator, the self-test of the package among them. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
 | Platforms | The same tests pass on the Dart VM, JavaScript and WebAssembly, on the oldest supported SDK and the newest | [CI test matrix](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
 | Supply chain | No runtime dependencies. Every GitHub Action is pinned to a commit hash and kept current by Dependabot | [`pubspec.yaml`](pubspec.yaml), [`.github`](.github) |
@@ -567,8 +594,9 @@ valid encoding of the value it returned. The last command above runs
 [security review](doc/SECURITY_REVIEW.md#fuzzing) says how the fuzzer itself
 was checked and what it does not cover.
 
-[`tool/flutter_check`](tool/flutter_check) is a Flutter app that runs ten
-known answers and six live checks through the public API. It passes on an
+[`tool/flutter_check`](tool/flutter_check) is a Flutter app that runs the
+nine checks of `CnsaSelfTest.run()`, ten more known answers and six live
+checks through the public API. It passes on an
 iPhone 17 Pro simulator with iOS 26.5 and on a Pixel 7 emulator with
 Android 14. Both were debug builds. A release build on a physical phone has
 not been tested yet.

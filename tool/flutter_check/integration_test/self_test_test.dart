@@ -24,10 +24,10 @@ void main() {
         '${result.name} (${result.detail})',
       );
     }
-    expect(results, hasLength(16));
+    expect(results, hasLength(25));
     expect(results.where((result) => !result.passed), isEmpty);
 
     await tester.pumpWidget(const SelfTestApp());
-    expect(find.textContaining('all 16 checks passed'), findsOneWidget);
+    expect(find.textContaining('all 25 checks passed'), findsOneWidget);
   });
 }

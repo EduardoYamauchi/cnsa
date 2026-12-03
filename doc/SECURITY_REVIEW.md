@@ -19,12 +19,13 @@ Last updated: 2026-12-03, for version 1.0.0 and the changes made after it.
 | LMS verification | 16 NIST ACVP cases, the six test cases of RFC 8554 and RFC 9858, tampering with every field, every parameter set code | All pass |
 | Key encodings | Round trips, the three private key forms, strict DER, Wycheproof PKCS #8 and SubjectPublicKeyInfo cases, OpenSSL in both directions | All pass |
 | Interoperability | OpenSSL 3.6, both directions, ML-KEM-1024 and ML-DSA-87, keys, key files, ciphertexts and signatures | All pass |
-| Platform equivalence | Same outputs on the Dart VM, JavaScript and WebAssembly. A Flutter app with 16 checks on an iOS simulator and an Android emulator | All pass |
+| Platform equivalence | Same outputs on the Dart VM, JavaScript and WebAssembly. A Flutter app with 25 checks on an iOS simulator and an Android emulator | All pass |
 | Input validation | Wrong lengths, unreduced ML-KEM coefficients, corrupted decapsulation keys, out-of-range ML-DSA secrets, non-canonical hint encodings, inconsistent private keys | Rejected |
 | Tampering | Every single-byte change to an AES-GCM message, sampled changes to ML-DSA signatures and ML-KEM ciphertexts | Rejected or implicitly rejected |
 | Fuzzing | About 40,000 damaged inputs per run on three platforms, and runs of 1.5 and 1.6 million: DER, PEM, Base64, key files, raw keys, ciphertexts, signatures, LMS keys | No defect found. See [Fuzzing](#fuzzing) |
 | Division-free arithmetic | Compared with `%` and `~/` on every input of the ML-KEM reduction, around every multiple of q for the ML-DSA reduction, and on every residue for the ML-DSA rounding functions. A test scans the lattice code for both operators | All pass |
 | Timing | A statistical test in the style of dudect on 20 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found. Key generation varies with the seed by design, see R-14 and [Timing measurement](#timing-measurement) |
+| Self-test | `CnsaSelfTest.run()` gives a known answer to every algorithm on the device. Eight defects were planted in the library one at a time, among them a wrong hash constant, a tag that is not checked, no implicit rejection, a verification that accepts anything and a signing loop that keeps a rejected attempt | All eight reported by the self-test |
 | Line coverage | `lib/` | 99.8% |
 
 Wycheproof found no defect in the library. Two of its groups made our test

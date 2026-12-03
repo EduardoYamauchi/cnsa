@@ -1,5 +1,9 @@
 // A self-test of package:cnsa that uses only its public API.
 //
+// It starts with the self-test the package ships, `CnsaSelfTest.run()`.
+// Then it adds what only this app checks: known answers for the key files,
+// and every algorithm with fresh randomness from the device.
+//
 // The expected values were computed on the Dart VM on macOS. The same code
 // then runs inside a Flutter app on iOS and Android and must reproduce them.
 
@@ -128,6 +132,14 @@ List<CheckResult> runSelfTest() {
       detail = error.toString();
     }
     results.add((name: name, passed: passed, detail: detail));
+  }
+
+  for (final result in CnsaSelfTest.run().results) {
+    results.add((
+      name: 'package self-test: ${result.name}',
+      passed: result.passed,
+      detail: result.error ?? '${result.elapsed.inMilliseconds} ms',
+    ));
   }
 
   final digests = computeDigests();

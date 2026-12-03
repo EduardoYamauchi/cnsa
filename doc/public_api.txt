@@ -27,6 +27,9 @@ sealed class CnsaException implements Exception
   final String message
   String toString()
 
+abstract final class CnsaSelfTest
+  static SelfTestReport run()
+
 final class InvalidCiphertextException extends CnsaException
   const InvalidCiphertextException(super.message)
 
@@ -93,6 +96,21 @@ final class MlKem1024KeyPair
   final Uint8List decapsulationKey
   final Uint8List encapsulationKey
   final Uint8List? seed
+
+final class SelfTestReport
+  SelfTestReport(Iterable<SelfTestResult> results)
+  List<SelfTestResult> get failures
+  bool get passed
+  final List<SelfTestResult> results
+  String toString()
+
+final class SelfTestResult
+  const SelfTestResult({required this.name, required this.passed, required this.elapsed, this.error})
+  final Duration elapsed
+  final String? error
+  final String name
+  final bool passed
+  String toString()
 
 sealed class Sha2
   static const int blockLength = 128
