@@ -36,3 +36,13 @@ List<AcvpGroup>? loadWycheproofGroups(String fileName) =>
 const String missingWycheproofVectors =
     'Wycheproof vectors not found. '
     'Run the tests from a checkout of the repository.';
+
+/// Loads the test groups of a NIST CAVP file from `test/vectors/cavp/`, or
+/// `null` when the file is absent.
+List<AcvpGroup>? loadCavpGroups(String fileName) =>
+    loadAcvpGroups('cavp/$fileName');
+
+/// Reason passed to `skip:` when the CAVP files are not present.
+const String missingCavpVectors =
+    'CAVP vectors not found. '
+    'Run the tests from a checkout of the repository.';

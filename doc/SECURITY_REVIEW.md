@@ -13,7 +13,7 @@ Last updated: 2026-12-03, for version 1.0.0 and the changes made after it.
 | --- | --- | --- |
 | ML-KEM-1024 correctness | 80 NIST ACVP cases and 580 Wycheproof cases: key generation, encapsulation, decapsulation, key checks, malformed inputs | All pass |
 | ML-DSA-87 correctness | 160 NIST ACVP cases and 406 Wycheproof cases: key generation, signing, verification, malformed inputs | All pass |
-| AES-256-GCM correctness | 66 Wycheproof cases, GCM specification cases 13 to 16, FIPS 197 example, 50 cases against OpenSSL | All pass |
+| AES-256-GCM correctness | 750 NIST CAVP cases, 66 Wycheproof cases, GCM specification cases 13 to 16, FIPS 197 example, 50 cases against OpenSSL | All pass |
 | SHA-384 and SHA-512 correctness | 1166 NIST ACVP cases, including the Monte Carlo test and eight inputs of 1 GiB to 8 GiB, FIPS examples, 25 input lengths against OpenSSL | All pass |
 | SHA-3 and SHAKE correctness | FIPS 202 example, 25 input lengths against OpenSSL | All pass |
 | LMS verification | 16 NIST ACVP cases, the six test cases of RFC 8554 and RFC 9858, tampering with every field, every parameter set code | All pass |

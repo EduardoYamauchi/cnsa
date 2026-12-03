@@ -24,9 +24,9 @@ command that finds everything else in your code.
   approves, so there is no weaker option to pick by accident.
 - **Pure Dart, zero dependencies.** Runs on mobile, desktop, server and the
   web, compiled to JavaScript or WebAssembly.
-- **Checked against the standards.** 1422 NIST ACVP cases and 1052 Project
-  Wycheproof cases pass. Keys, key files and signatures interoperate with
-  OpenSSL.
+- **Checked against the standards.** 1422 NIST ACVP cases, 750 NIST CAVP
+  cases and 1052 Project Wycheproof cases pass. Keys, key files and
+  signatures interoperate with OpenSSL.
 - **Standard key files.** PEM and DER in the PKCS #8 and
   SubjectPublicKeyInfo formats of RFC 9935 and RFC 9881.
 - **Audits your project.** `dart run cnsa:audit` reports MD5, SHA-1, SHA-256,
@@ -395,6 +395,7 @@ These are facts you can check. Each one links to its evidence.
 | Signal | What it means | Evidence |
 | --- | --- | --- |
 | NIST ACVP vectors | All 1422 cases pass: ML-KEM-1024, pure ML-DSA-87, SHA-384, SHA-512 and LMS verification | [`test/acvp`](test/acvp), run on every commit |
+| NIST CAVP vectors | All 750 AES-256-GCM cases with a 96-bit nonce and a 128-bit tag pass | [`test/cavp`](test/cavp), run on every commit |
 | Project Wycheproof | All 1052 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
 | Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
 | Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 20 operations, on one machine. ML-DSA key generation varies with the seed, as FIPS 204 specifies | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
@@ -522,6 +523,7 @@ The test suite compares this package with other sources of truth.
 | NIST ACVP, ML-DSA-87 | 160 cases: key generation, signing (hedged, deterministic, external mu), verification of valid and invalid signatures |
 | NIST ACVP, SHA-384 and SHA-512 | 1166 cases: every byte-aligned functional case, the Monte Carlo test, and eight large data cases of 1 GiB to 8 GiB that run on request |
 | NIST ACVP, LMS | 16 signature verification cases, 4 accepted and 12 rejected |
+| NIST CAVP, AES-256-GCM | 750 cases with 96-bit nonces and 128-bit tags: 375 encryptions, and 375 decryptions of which 191 must be rejected |
 | Wycheproof, AES-256-GCM | 66 cases with 96-bit nonces and 128-bit tags, 27 of them with a modified tag |
 | Wycheproof, ML-KEM-1024 | 580 cases: key generation, encapsulation, decapsulation, invalid keys and ciphertexts |
 | Wycheproof, ML-DSA-87 | 406 cases: signing, verification, invalid keys, and the PKCS #8 and SubjectPublicKeyInfo encodings |
@@ -536,9 +538,12 @@ The ACVP vectors come from
 [usnistgov/ACVP-Server](https://github.com/usnistgov/ACVP-Server) at commit
 `c719d09`, and the Wycheproof vectors from
 [C2SP/wycheproof](https://github.com/C2SP/wycheproof) at commit `c0cfeee`.
+ACVP-Server publishes no AES-256-GCM sample, so the AES-256-GCM vectors
+come from `gcmtestvectors.zip` of the
+[NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/cavp-testing-block-cipher-modes),
+the validation program that came before ACVP.
 [`test/vectors/README.md`](test/vectors/README.md) says what was kept and
-how to regenerate the files. ACVP-Server publishes no AES-256-GCM sample, so
-that algorithm is covered by Wycheproof, the specification and OpenSSL.
+how to regenerate the files.
 
 The vector and OpenSSL checks read files and run processes, so they run on
 the Dart VM only. Everything else also runs in Chrome, compiled to

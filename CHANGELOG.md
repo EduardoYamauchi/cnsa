@@ -17,6 +17,14 @@ Security:
   [risk register](doc/SECURITY_REVIEW.md), with what is and is not known
   about it. Nothing changed in the library code.
 
+Testing:
+
+- The AES-256-GCM vectors of the NIST Cryptographic Algorithm Validation
+  Program: 375 encryptions and 375 decryptions with a 96-bit nonce and a
+  128-bit tag, of which 191 must be rejected. All pass.
+  `tool/extract_cavp_gcm_vectors.dart` extracts them from
+  `gcmtestvectors.zip`.
+
 ## 1.0.0
 
 The public API is stable from this version on. `doc/public_api.txt` lists it,

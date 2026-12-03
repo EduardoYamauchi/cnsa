@@ -9,6 +9,7 @@ coverage/
 # About 15 MB of NIST and Wycheproof vectors. They stay in the repository.
 # The tests that need them skip themselves when the files are missing.
 test/vectors/*.json
+test/vectors/cavp/
 test/vectors/wycheproof/
 
 # A Flutter app used to test the package on phones.
