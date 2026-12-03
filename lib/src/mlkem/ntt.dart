@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'field.dart';
 import 'params.dart';
 
 /// A polynomial with [kemN] coefficients in the range `[0, q)`.
@@ -17,7 +18,7 @@ final Uint16List _zetas = _buildZetas();
 /// Powers `17^(2 * BitRev7(i) + 1) mod q` used when multiplying in the NTT
 /// domain.
 final Uint16List _gammas = Uint16List.fromList([
-  for (final zeta in _zetas) zeta * zeta % kemQ * _rootOfUnity % kemQ,
+  for (final zeta in _zetas) kemReduce(kemReduce(zeta * zeta) * _rootOfUnity),
 ]);
 
 Uint16List _buildZetas() {
@@ -25,7 +26,7 @@ Uint16List _buildZetas() {
   var power = 1;
   for (var exponent = 0; exponent < 128; exponent++) {
     powers[_reverseBits7(exponent)] = power;
-    power = power * _rootOfUnity % kemQ;
+    power = kemReduce(power * _rootOfUnity);
   }
   return powers;
 }
@@ -45,9 +46,9 @@ void kemNtt(KemPolynomial f) {
     for (var start = 0; start < kemN; start += 2 * length) {
       final zeta = _zetas[zetaIndex++];
       for (var j = start; j < start + length; j++) {
-        final t = zeta * f[j + length] % kemQ;
-        f[j + length] = (f[j] - t + kemQ) % kemQ;
-        f[j] = (f[j] + t) % kemQ;
+        final t = kemReduce(zeta * f[j + length]);
+        f[j + length] = kemNormalize(f[j] - t + kemQ);
+        f[j] = kemNormalize(f[j] + t);
       }
     }
   }
@@ -61,13 +62,13 @@ void kemInverseNtt(KemPolynomial f) {
       final zeta = _zetas[zetaIndex--];
       for (var j = start; j < start + length; j++) {
         final t = f[j];
-        f[j] = (t + f[j + length]) % kemQ;
-        f[j + length] = zeta * (f[j + length] - t + kemQ) % kemQ;
+        f[j] = kemNormalize(t + f[j + length]);
+        f[j + length] = kemReduce(zeta * (f[j + length] - t + kemQ));
       }
     }
   }
   for (var i = 0; i < kemN; i++) {
-    f[i] = f[i] * _inverseOf128 % kemQ;
+    f[i] = kemReduce(f[i] * _inverseOf128);
   }
 }
 
@@ -86,23 +87,23 @@ void kemMultiplyAndAdd(
     final a1 = f[2 * i + 1];
     final b0 = g[2 * i];
     final b1 = g[2 * i + 1];
-    final c0 = (a0 * b0 + a1 * b1 % kemQ * _gammas[i]) % kemQ;
-    final c1 = (a0 * b1 + a1 * b0) % kemQ;
-    accumulator[2 * i] = (accumulator[2 * i] + c0) % kemQ;
-    accumulator[2 * i + 1] = (accumulator[2 * i + 1] + c1) % kemQ;
+    final c0 = kemReduce(a0 * b0 + kemReduce(a1 * b1) * _gammas[i]);
+    final c1 = kemReduce(a0 * b1 + a1 * b0);
+    accumulator[2 * i] = kemNormalize(accumulator[2 * i] + c0);
+    accumulator[2 * i + 1] = kemNormalize(accumulator[2 * i + 1] + c1);
   }
 }
 
 /// Adds [g] to [f] coefficient by coefficient, in place.
 void kemAdd(KemPolynomial f, KemPolynomial g) {
   for (var i = 0; i < kemN; i++) {
-    f[i] = (f[i] + g[i]) % kemQ;
+    f[i] = kemNormalize(f[i] + g[i]);
   }
 }
 
 /// Subtracts [g] from [f] coefficient by coefficient, in place.
 void kemSubtract(KemPolynomial f, KemPolynomial g) {
   for (var i = 0; i < kemN; i++) {
-    f[i] = (f[i] - g[i] + kemQ) % kemQ;
+    f[i] = kemNormalize(f[i] - g[i] + kemQ);
   }
 }

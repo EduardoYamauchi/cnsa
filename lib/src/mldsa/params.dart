@@ -23,7 +23,7 @@ const int dsaCommitmentHashLength = 64;
 const int dsaGamma1 = 1 << 19;
 
 /// Low-order rounding range, `(q - 1) / 32`.
-const int dsaGamma2 = (dsaQ - 1) ~/ 32;
+const int dsaGamma2 = (dsaQ - 1) >> 5;
 
 /// Number of rows of the public matrix.
 const int dsaK = 8;
@@ -60,15 +60,15 @@ const int dsaZBits = 20;
 const int dsaW1Bits = 4;
 
 /// Length in bytes of a public key.
-const int dsaPublicKeyLength = dsaSeedLength + dsaK * (dsaN * dsaT1Bits ~/ 8);
+const int dsaPublicKeyLength = dsaSeedLength + dsaK * ((dsaN * dsaT1Bits) >> 3);
 
 /// Length in bytes of a private key.
 const int dsaPrivateKeyLength =
     2 * dsaSeedLength +
     dsaDigestLength +
-    (dsaL + dsaK) * (dsaN * dsaEtaBits ~/ 8) +
-    dsaK * (dsaN * dsaD ~/ 8);
+    (dsaL + dsaK) * ((dsaN * dsaEtaBits) >> 3) +
+    dsaK * ((dsaN * dsaD) >> 3);
 
 /// Length in bytes of a signature.
 const int dsaSignatureLength =
-    dsaCommitmentHashLength + dsaL * (dsaN * dsaZBits ~/ 8) + dsaOmega + dsaK;
+    dsaCommitmentHashLength + dsaL * ((dsaN * dsaZBits) >> 3) + dsaOmega + dsaK;

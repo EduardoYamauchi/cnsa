@@ -44,10 +44,10 @@ const int kemDecapsulationKeyLength =
     2 * kemSymmetricLength;
 
 /// Length in bytes of one compressed polynomial of the vector `u`.
-const int kemCompressedULength = kemN * kemDu ~/ 8;
+const int kemCompressedULength = (kemN * kemDu) >> 3;
 
 /// Length in bytes of the compressed polynomial `v`.
-const int kemCompressedVLength = kemN * kemDv ~/ 8;
+const int kemCompressedVLength = (kemN * kemDv) >> 3;
 
 /// Length in bytes of a ciphertext.
 const int kemCiphertextLength =

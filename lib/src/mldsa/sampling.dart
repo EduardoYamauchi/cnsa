@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../internal/keccak.dart';
 import 'codec.dart';
+import 'field.dart';
 import 'ntt.dart';
 import 'params.dart';
 
@@ -60,13 +61,21 @@ DsaPolynomial _sampleBounded(Uint8List rhoPrime, int nonce) {
     for (var offset = 0; offset < 136 && count < dsaN; offset++) {
       final low = block[offset] & 0x0f;
       final high = block[offset] >> 4;
-      // With eta = 2 a half byte below 15 maps to 2 - (b mod 5)
-      // (FIPS 204, algorithm 15).
-      if (low < 15) a[count++] = (dsaEta - low % 5) % dsaQ;
-      if (high < 15 && count < dsaN) a[count++] = (dsaEta - high % 5) % dsaQ;
+      if (low < 15) a[count++] = _coefficientFromHalfByte(low);
+      if (high < 15 && count < dsaN) {
+        a[count++] = _coefficientFromHalfByte(high);
+      }
     }
   }
   return a;
+}
+
+/// Maps a half byte below 15 to the residue of `eta - (b mod 5)`, with
+/// eta = 2 (FIPS 204, algorithm 15).
+int _coefficientFromHalfByte(int b) {
+  // (b * 205) >> 10 is floor(b / 5) for every b below 15.
+  final remainder = b - ((b * 205) >> 10) * 5;
+  return dsaFromSigned(dsaEta - remainder);
 }
 
 /// Expands the seed [rho] into the mask vector `y`, with coefficients in
@@ -79,7 +88,7 @@ List<DsaPolynomial> dsaExpandMask(Uint8List rho, int counter) => [
       shake256([
         rho,
         [(counter + r) & 0xff, (counter + r) >> 8],
-      ], dsaN * dsaZBits ~/ 8),
+      ], (dsaN * dsaZBits) >> 3),
     ),
 ];
 

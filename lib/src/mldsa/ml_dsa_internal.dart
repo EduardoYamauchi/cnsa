@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../internal/bytes.dart';
 import '../internal/keccak.dart';
 import 'codec.dart';
+import 'field.dart';
 import 'ntt.dart';
 import 'params.dart';
 import 'rounding.dart';
@@ -40,9 +41,9 @@ abstract final class MlDsaInternal {
       final high = DsaPolynomial(dsaN);
       final low = DsaPolynomial(dsaN);
       for (var j = 0; j < dsaN; j++) {
-        final coefficient = (t[j] + s2[i][j]) % dsaQ;
+        final coefficient = dsaNormalize(t[j] + s2[i][j]);
         high[j] = dsaPower2RoundHigh(coefficient);
-        low[j] = dsaPower2RoundLow(coefficient) % dsaQ;
+        low[j] = dsaFromSigned(dsaPower2RoundLow(coefficient));
       }
       t1.add(high);
       t0.add(low);
@@ -108,7 +109,7 @@ abstract final class MlDsaInternal {
       for (var i = 0; i < dsaL && !rejected; i++) {
         final zi = dsaInverseNtt(dsaMultiply(cHat, s1Hat[i]));
         for (var j = 0; j < dsaN; j++) {
-          zi[j] = (zi[j] + y[i][j]) % dsaQ;
+          zi[j] = dsaNormalize(zi[j] + y[i][j]);
         }
         rejected = dsaExceeds(zi, dsaGamma1 - dsaBeta);
         z.add(zi);
@@ -129,13 +130,13 @@ abstract final class MlDsaInternal {
         }
         final polynomialHints = Uint8List(dsaN);
         for (var j = 0; j < dsaN; j++) {
-          final r = (w[i][j] - cs2[j] + dsaQ) % dsaQ;
-          final low = dsaLowBits(r);
-          if (low >= dsaGamma2 - dsaBeta || -low >= dsaGamma2 - dsaBeta) {
+          final r = dsaNormalize(w[i][j] - cs2[j] + dsaQ);
+          final low = dsaFromSigned(dsaLowBits(r));
+          if (dsaMagnitude(low) >= dsaGamma2 - dsaBeta) {
             rejected = true;
             break;
           }
-          if (dsaHighBits(r) != dsaHighBits((r + ct0[j]) % dsaQ)) {
+          if (dsaHighBits(r) != dsaHighBits(dsaNormalize(r + ct0[j]))) {
             polynomialHints[j] = 1;
             hintCount++;
           }
@@ -180,7 +181,7 @@ abstract final class MlDsaInternal {
         dsaMultiplyAndAdd(approximation, matrix[i * dsaL + j], zHat[j]);
       }
       for (var j = 0; j < dsaN; j++) {
-        approximation[j] = (approximation[j] - ct1[j] + dsaQ) % dsaQ;
+        approximation[j] = dsaNormalize(approximation[j] - ct1[j] + dsaQ);
       }
       dsaInverseNtt(approximation);
       for (var j = 0; j < dsaN; j++) {

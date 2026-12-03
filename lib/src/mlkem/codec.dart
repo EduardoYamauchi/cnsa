@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'field.dart';
 import 'ntt.dart';
 import 'params.dart';
 
@@ -49,11 +50,13 @@ KemPolynomial kemByteDecode(Uint8List input, int offset, int bits) {
 /// Rounds each coefficient of [f] to [bits] bits, in place
 /// (FIPS 203, equation 4.7).
 ///
-/// Computes `round(2^bits / q * x) mod 2^bits` with integer arithmetic.
+/// Computes `round(2^bits / q * x) mod 2^bits` with integer arithmetic. The
+/// coefficients are secret when a message is being recovered, so the
+/// quotient is taken without dividing.
 void kemCompress(KemPolynomial f, int bits) {
   final mask = (1 << bits) - 1;
   for (var i = 0; i < kemN; i++) {
-    f[i] = (((f[i] << bits) + (kemQ >> 1)) ~/ kemQ) & mask;
+    f[i] = kemQuotient((f[i] << bits) + (kemQ >> 1)) & mask;
   }
 }
 

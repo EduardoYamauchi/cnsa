@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'field.dart';
 import 'params.dart';
 
 /// A polynomial with [dsaN] coefficients in the range `[0, q)`.
@@ -23,7 +24,7 @@ Int32List _buildZetas() {
   var power = 1;
   for (var exponent = 0; exponent < dsaN; exponent++) {
     powers[_reverseBits8(exponent)] = power;
-    power = power * _rootOfUnity % dsaQ;
+    power = dsaReduce(power * _rootOfUnity);
   }
   return powers;
 }
@@ -44,9 +45,9 @@ DsaPolynomial dsaNtt(DsaPolynomial w) {
     for (var start = 0; start < dsaN; start += 2 * length) {
       final zeta = _zetas[++zetaIndex];
       for (var j = start; j < start + length; j++) {
-        final t = zeta * w[j + length] % dsaQ;
-        w[j + length] = (w[j] - t + dsaQ) % dsaQ;
-        w[j] = (w[j] + t) % dsaQ;
+        final t = dsaReduce(zeta * w[j + length]);
+        w[j + length] = dsaNormalize(w[j] - t + dsaQ);
+        w[j] = dsaNormalize(w[j] + t);
       }
     }
   }
@@ -62,13 +63,13 @@ DsaPolynomial dsaInverseNtt(DsaPolynomial w) {
       final zeta = dsaQ - _zetas[--zetaIndex];
       for (var j = start; j < start + length; j++) {
         final t = w[j];
-        w[j] = (t + w[j + length]) % dsaQ;
-        w[j + length] = zeta * ((t - w[j + length] + dsaQ) % dsaQ) % dsaQ;
+        w[j] = dsaNormalize(t + w[j + length]);
+        w[j + length] = dsaReduce(zeta * (t - w[j + length] + dsaQ));
       }
     }
   }
   for (var i = 0; i < dsaN; i++) {
-    w[i] = w[i] * _inverseOf256 % dsaQ;
+    w[i] = dsaReduce(w[i] * _inverseOf256);
   }
   return w;
 }
@@ -81,7 +82,7 @@ void dsaMultiplyAndAdd(
   DsaPolynomial b,
 ) {
   for (var i = 0; i < dsaN; i++) {
-    accumulator[i] = (accumulator[i] + a[i] * b[i]) % dsaQ;
+    accumulator[i] = dsaReduce(accumulator[i] + a[i] * b[i]);
   }
 }
 
@@ -90,20 +91,19 @@ void dsaMultiplyAndAdd(
 DsaPolynomial dsaMultiply(DsaPolynomial a, DsaPolynomial b) {
   final product = DsaPolynomial(dsaN);
   for (var i = 0; i < dsaN; i++) {
-    product[i] = a[i] * b[i] % dsaQ;
+    product[i] = dsaReduce(a[i] * b[i]);
   }
   return product;
 }
 
-/// Maps the residue [value] to its representative in `(-q/2, q/2]`.
-int dsaCentered(int value) => value > dsaQ >> 1 ? value - dsaQ : value;
-
 /// Whether any coefficient of [w] has absolute value [bound] or more, taking
 /// each residue as its centered representative.
+///
+/// Returning at the first such coefficient reveals its position, which is
+/// independent of the private key. The comparison does not reveal its sign.
 bool dsaExceeds(DsaPolynomial w, int bound) {
   for (var i = 0; i < dsaN; i++) {
-    final centered = dsaCentered(w[i]);
-    if (centered >= bound || -centered >= bound) return true;
+    if (dsaMagnitude(w[i]) >= bound) return true;
   }
   return false;
 }

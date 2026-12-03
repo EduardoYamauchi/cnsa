@@ -1,13 +1,14 @@
 import 'dart:typed_data';
 
+import 'field.dart';
 import 'ntt.dart';
 import 'params.dart';
 
-const int _t1Length = dsaN * dsaT1Bits ~/ 8;
-const int _etaLength = dsaN * dsaEtaBits ~/ 8;
-const int _t0Length = dsaN * dsaD ~/ 8;
-const int _zLength = dsaN * dsaZBits ~/ 8;
-const int _w1Length = dsaN * dsaW1Bits ~/ 8;
+const int _t1Length = (dsaN * dsaT1Bits) >> 3;
+const int _etaLength = (dsaN * dsaEtaBits) >> 3;
+const int _t0Length = (dsaN * dsaD) >> 3;
+const int _zLength = (dsaN * dsaZBits) >> 3;
+const int _w1Length = (dsaN * dsaW1Bits) >> 3;
 
 /// Packs 256 non-negative [values] of [bits] bits each into [output], least
 /// significant bit first (FIPS 204, algorithm 16).
@@ -73,7 +74,7 @@ DsaPolynomial _unpackSigned(
 ) {
   final w = _unpackBits(input, offset, bits);
   for (var i = 0; i < dsaN; i++) {
-    w[i] = (upperBound - w[i]) % dsaQ;
+    w[i] = dsaFromSigned(upperBound - w[i]);
   }
   return w;
 }
@@ -141,7 +142,7 @@ final class DsaPrivateKey {
       final raw = _unpackBits(privateKey, offset, dsaEtaBits);
       for (var j = 0; j < dsaN; j++) {
         if (raw[j] > 2 * dsaEta) return null;
-        raw[j] = (dsaEta - raw[j]) % dsaQ;
+        raw[j] = dsaFromSigned(dsaEta - raw[j]);
       }
       secrets.add(raw);
       offset += _etaLength;

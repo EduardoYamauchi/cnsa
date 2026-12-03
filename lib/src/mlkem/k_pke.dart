@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../internal/keccak.dart';
 import 'codec.dart';
+import 'field.dart';
 import 'ntt.dart';
 import 'params.dart';
 
@@ -175,8 +176,8 @@ abstract final class KPke {
           ((byte >> 5) & 1) -
           ((byte >> 6) & 1) -
           (byte >> 7);
-      f[2 * i] = (low + kemQ) % kemQ;
-      f[2 * i + 1] = (high + kemQ) % kemQ;
+      f[2 * i] = kemNormalize(low + kemQ);
+      f[2 * i + 1] = kemNormalize(high + kemQ);
     }
     return f;
   }
@@ -192,7 +193,7 @@ abstract final class KPke {
   static KemPolynomial _decodeReduced(Uint8List input, int offset) {
     final f = kemByteDecode(input, offset, 12);
     for (var i = 0; i < kemN; i++) {
-      f[i] %= kemQ;
+      f[i] = kemNormalize(f[i]);
     }
     return f;
   }
