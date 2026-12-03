@@ -3,18 +3,9 @@ import 'dart:typed_data';
 import 'errors.dart';
 import 'internal/aes256.dart';
 import 'internal/bytes.dart';
+import 'internal/ghash.dart';
 
 const int _mask32 = 0xffffffff;
-
-/// Reduction constants for shifting a GHASH accumulator right by four bits.
-///
-/// Entry `i` is the value to fold back into the top 16 bits when the four
-/// bits `i` fall off the low end (NIST SP 800-38D, section 6.3, with the
-/// reduction polynomial `x^128 + x^7 + x^2 + x + 1`).
-const List<int> _reduction = [
-  0x0000, 0x1c20, 0x3840, 0x2460, 0x7080, 0x6ca0, 0x48c0, 0x54e0, //
-  0xe100, 0xfd20, 0xd940, 0xc560, 0x9180, 0x8da0, 0xa9c0, 0xb5e0, //
-];
 
 /// AES-256 in Galois/Counter Mode (FIPS 197 and NIST SP 800-38D).
 ///
@@ -43,7 +34,10 @@ final class Aes256Gcm {
   ///
   /// Throws [InvalidKeyException] if the key is not exactly 32 bytes long.
   Aes256Gcm(Uint8List key) : _cipher = Aes256(_checkKey(key)) {
-    _buildGhashTable();
+    // The hash subkey H is the encryption of the all-zero block.
+    final h = Uint8List(16);
+    _cipher.encryptBlock(h, h);
+    _hashKey = GhashKey(h);
   }
 
   /// Key length in bytes.
@@ -60,8 +54,7 @@ final class Aes256Gcm {
 
   final Aes256 _cipher;
 
-  /// Multiples of the hash subkey H by every 4-bit value, four words each.
-  final Uint32List _ghashTable = Uint32List(64);
+  late final GhashKey _hashKey;
 
   /// Returns a fresh random 256-bit key.
   static Uint8List generateKey() => secureRandomBytes(keyLength);
@@ -157,15 +150,22 @@ final class Aes256Gcm {
   /// XORs [input] with the CTR keystream and writes the result to [output].
   ///
   /// The data counter starts at 2. Counter value 1 is reserved for the tag.
+  /// The cipher encrypts two blocks per call, so the counter advances in
+  /// pairs.
   void _applyKeystream(Uint8List nonce, Uint8List input, Uint8List output) {
-    final counterBlock = Uint8List(16)..setRange(0, nonceLength, nonce);
-    final counterView = ByteData.sublistView(counterBlock);
-    final keystream = Uint8List(16);
+    final counterBlocks = Uint8List(32)
+      ..setRange(0, nonceLength, nonce)
+      ..setRange(16, 16 + nonceLength, nonce);
+    final counterView = ByteData.sublistView(counterBlocks);
+    final keystream = Uint8List(32);
     var counter = 2;
-    for (var offset = 0; offset < input.length; offset += 16) {
-      counterView.setUint32(12, counter++);
-      _cipher.encryptBlock(counterBlock, keystream);
-      final end = offset + 16 < input.length ? offset + 16 : input.length;
+    for (var offset = 0; offset < input.length; offset += 32) {
+      counterView
+        ..setUint32(12, counter)
+        ..setUint32(28, counter + 1);
+      counter += 2;
+      _cipher.encryptTwoBlocks(counterBlocks, keystream);
+      final end = offset + 32 < input.length ? offset + 32 : input.length;
       for (var i = offset; i < end; i++) {
         output[i] = input[i] ^ keystream[i - offset];
       }
@@ -210,78 +210,7 @@ final class Aes256Gcm {
       for (var i = offset; i < end; i++) {
         y[i - offset] ^= data[i];
       }
-      _multiplyByH(y);
+      _hashKey.multiply(y);
     }
-  }
-
-  /// Precomputes `i * H` in GF(2^128) for every 4-bit `i`.
-  void _buildGhashTable() {
-    final h = Uint8List(16);
-    _cipher.encryptBlock(h, h);
-    final view = ByteData.sublistView(h);
-    var v0 = view.getUint32(0);
-    var v1 = view.getUint32(4);
-    var v2 = view.getUint32(8);
-    var v3 = view.getUint32(12);
-
-    final table = _ghashTable;
-    void store(int index) {
-      table[4 * index] = v0;
-      table[4 * index + 1] = v1;
-      table[4 * index + 2] = v2;
-      table[4 * index + 3] = v3;
-    }
-
-    // GCM numbers bits from the most significant end, so the entry for the
-    // nibble 0b1000 is H itself and each halving of the index is a
-    // multiplication by x, which is a right shift with reduction.
-    store(8);
-    for (var index = 4; index > 0; index >>= 1) {
-      final carry = v3 & 1;
-      v3 = ((v3 >>> 1) | (v2 << 31)) & _mask32;
-      v2 = ((v2 >>> 1) | (v1 << 31)) & _mask32;
-      v1 = ((v1 >>> 1) | (v0 << 31)) & _mask32;
-      v0 = (v0 >>> 1) ^ (carry * 0xe1000000);
-      store(index);
-    }
-    for (var high = 2; high <= 8; high *= 2) {
-      for (var low = 1; low < high; low++) {
-        for (var word = 0; word < 4; word++) {
-          table[4 * (high + low) + word] =
-              table[4 * high + word] ^ table[4 * low + word];
-        }
-      }
-    }
-  }
-
-  /// Replaces [y] with `y * H` in GF(2^128), four bits at a time.
-  void _multiplyByH(Uint8List y) {
-    final table = _ghashTable;
-    var z0 = 0;
-    var z1 = 0;
-    var z2 = 0;
-    var z3 = 0;
-    for (var i = 15; i >= 0; i--) {
-      final byte = y[i];
-      for (var half = 0; half < 2; half++) {
-        final nibble = half == 0 ? byte & 0xf : byte >> 4;
-        if (i != 15 || half != 0) {
-          final dropped = z3 & 0xf;
-          z3 = ((z3 >>> 4) | (z2 << 28)) & _mask32;
-          z2 = ((z2 >>> 4) | (z1 << 28)) & _mask32;
-          z1 = ((z1 >>> 4) | (z0 << 28)) & _mask32;
-          z0 = (z0 >>> 4) ^ (_reduction[dropped] << 16);
-        }
-        z0 ^= table[4 * nibble];
-        z1 ^= table[4 * nibble + 1];
-        z2 ^= table[4 * nibble + 2];
-        z3 ^= table[4 * nibble + 3];
-      }
-    }
-    ByteData.sublistView(y)
-      ..setUint32(0, z0)
-      ..setUint32(4, z1)
-      ..setUint32(8, z2)
-      ..setUint32(12, z3);
   }
 }

@@ -15,6 +15,50 @@ void main() {
       Aes256(key).encryptBlock(block, block);
       expect(hexEncode(block), '8ea2b7ca516745bfeafc49904b496089');
     });
+
+    test('the S-box circuit matches the definition for all 256 inputs', () {
+      final expected = _sboxFromDefinition();
+      final planes = Uint32List(8);
+      final bytes = Uint8List(32);
+      for (var start = 0; start < 256; start += 32) {
+        for (var j = 0; j < 32; j++) {
+          bytes[j] = start + j;
+        }
+        aesPack(bytes, 0, 32, planes);
+        aesSubBytes(planes);
+        aesUnpack(planes, bytes, 0, 32);
+        expect(bytes, expected.sublist(start, start + 32));
+      }
+    });
+
+    test('packing into bit planes round-trips', () {
+      final bytes = Uint8List.fromList(
+        List<int>.generate(32, (i) => 7 * i + 3),
+      );
+      final planes = Uint32List(8);
+      final restored = Uint8List(32);
+      aesPack(bytes, 0, 32, planes);
+      aesUnpack(planes, restored, 0, 32);
+      expect(restored, bytes);
+    });
+
+    test('two blocks encrypted together match two single encryptions', () {
+      final cipher = Aes256(
+        Uint8List.fromList(List<int>.generate(32, (i) => 255 - i)),
+      );
+      final pair = Uint8List.fromList(List<int>.generate(32, (i) => 11 * i));
+      final expected = Uint8List(32);
+      final block = Uint8List(16);
+      for (var offset = 0; offset < 32; offset += 16) {
+        cipher.encryptBlock(
+          Uint8List.sublistView(pair, offset, offset + 16),
+          block,
+        );
+        expected.setRange(offset, offset + 16, block);
+      }
+      cipher.encryptTwoBlocks(pair, pair);
+      expect(pair, expected);
+    });
   });
 
   group('Aes256Gcm known answers', () {
@@ -210,4 +254,34 @@ void main() {
       expect(Aes256Gcm.generateKey(), isNot(Aes256Gcm.generateKey()));
     });
   });
+}
+
+/// The AES S-box from its definition (FIPS 197, section 5.1.1): the inverse
+/// in GF(2^8) followed by an affine transformation.
+Uint8List _sboxFromDefinition() {
+  int rotateLeft8(int value, int shift) =>
+      ((value << shift) | (value >> (8 - shift))) & 0xff;
+
+  final sbox = Uint8List(256);
+  // p walks the field by repeated multiplication by 3 while q walks it by
+  // repeated division by 3, so q is always the inverse of p.
+  var p = 1;
+  var q = 1;
+  do {
+    p = (p ^ (p << 1) ^ ((p & 0x80) != 0 ? 0x1b : 0)) & 0xff;
+    q ^= q << 1;
+    q ^= q << 2;
+    q ^= q << 4;
+    q &= 0xff;
+    if ((q & 0x80) != 0) q ^= 0x09;
+    sbox[p] =
+        q ^
+        rotateLeft8(q, 1) ^
+        rotateLeft8(q, 2) ^
+        rotateLeft8(q, 3) ^
+        rotateLeft8(q, 4) ^
+        0x63;
+  } while (p != 1);
+  sbox[0] = 0x63;
+  return sbox;
 }
