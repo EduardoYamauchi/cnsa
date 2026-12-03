@@ -26,3 +26,13 @@ List<AcvpCase> casesOf(AcvpGroup group) =>
 /// Reason passed to `skip:` when the vector files are not present.
 const String missingVectors =
     'ACVP vectors not found. Run the tests from a checkout of the repository.';
+
+/// Loads the test groups of a Project Wycheproof file from
+/// `test/vectors/wycheproof/`, or `null` when the file is absent.
+List<AcvpGroup>? loadWycheproofGroups(String fileName) =>
+    loadAcvpGroups('wycheproof/$fileName');
+
+/// Reason passed to `skip:` when the Wycheproof files are not present.
+const String missingWycheproofVectors =
+    'Wycheproof vectors not found. '
+    'Run the tests from a checkout of the repository.';

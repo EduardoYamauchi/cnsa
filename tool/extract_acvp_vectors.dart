@@ -3,7 +3,8 @@
 // The ACVP-Server repository publishes vectors for every parameter set of
 // ML-KEM and ML-DSA. This tool keeps only what applies to this package:
 // ML-KEM-1024 and ML-DSA-87 in pure mode. The pre-hash variant HashML-DSA is
-// left out because the package does not implement it.
+// left out because the package does not implement it. It also keeps the
+// SHA-384 and SHA-512 cases whose length is a whole number of bytes.
 //
 // Usage:
 //
@@ -102,9 +103,103 @@ void main(List<String> arguments) {
     ],
     keepGroup: _isPureMlDsa,
   );
+  _extractSha(
+    inputDirectory: inputDirectory,
+    commit: commit,
+    suite: 'SHA2-384-1.0',
+    output: 'sha2_384.json',
+  );
+  _extractSha(
+    inputDirectory: inputDirectory,
+    commit: commit,
+    suite: 'SHA2-512-1.0',
+    output: 'sha2_512.json',
+  );
 }
 
 bool _isPureMlDsa(Map<String, Object?> group) => group['preHash'] != 'preHash';
+
+/// Extracts the SHA-2 cases this package can run.
+///
+/// The functional cases whose length is not a whole number of bytes are
+/// dropped, because the API hashes bytes. The Monte Carlo and large data
+/// cases are kept whole.
+void _extractSha({
+  required String inputDirectory,
+  required String commit,
+  required String suite,
+  required String output,
+}) {
+  final input = File('$inputDirectory/$suite/internalProjection.json');
+  final document = jsonDecode(input.readAsStringSync()) as Map<String, Object?>;
+  final groups = <Map<String, Object?>>[];
+  var testCount = 0;
+
+  for (final group
+      in (document['testGroups']! as List<Object?>)
+          .cast<Map<String, Object?>>()) {
+    final tests = (group['tests']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    final List<Map<String, Object?>> kept;
+    switch (group['testType']) {
+      case 'AFT':
+        kept = [
+          for (final test in tests)
+            if ((test['len']! as int) % 8 == 0)
+              {
+                'tcId': test['tcId'],
+                'msg': test['msg'],
+                'len': test['len'],
+                'md': test['md'],
+              },
+        ];
+      case 'MCT':
+        kept = [
+          for (final test in tests)
+            {
+              'tcId': test['tcId'],
+              'msg': test['msg'],
+              'len': test['len'],
+              'resultsArray': [
+                for (final result
+                    in (test['resultsArray']! as List<Object?>)
+                        .cast<Map<String, Object?>>())
+                  result['md'],
+              ],
+            },
+        ];
+      case 'LDT':
+        kept = [
+          for (final test in tests)
+            {
+              'tcId': test['tcId'],
+              'md': test['md'],
+              'content': (test['largeMsg']! as Map<String, Object?>)['content'],
+              'fullLength':
+                  (test['largeMsg']! as Map<String, Object?>)['fullLength'],
+            },
+        ];
+      default:
+        continue;
+    }
+    testCount += kept.length;
+    groups.add({
+      'tgId': group['tgId'],
+      'testType': group['testType'],
+      'mctVersion': group['mctVersion'],
+      'tests': kept,
+    });
+  }
+
+  final result = {
+    'source': _source,
+    'commit': commit,
+    'suite': suite,
+    'testGroups': groups,
+  };
+  File('test/vectors/$output').writeAsStringSync('${jsonEncode(result)}\n');
+  stdout.writeln('$output: $testCount tests in ${groups.length} groups');
+}
 
 void _extract({
   required String inputDirectory,
