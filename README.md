@@ -392,6 +392,7 @@ These are facts you can check. Each one links to its evidence.
 | Project Wycheproof | All 1052 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
 | Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
 | Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 11 operations, on one machine | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
+| Fuzzing | About 38,000 damaged inputs reach the decoders on every commit, and none gets an undocumented reaction | [`test/fuzz`](test/fuzz), [Fuzzing](doc/SECURITY_REVIEW.md#fuzzing) |
 | Phones | A Flutter app runs 16 checks on an iOS simulator and an Android emulator. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
 | Platforms | The same tests pass on the Dart VM, JavaScript and WebAssembly, on the oldest supported SDK and the newest | [CI test matrix](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
@@ -505,6 +506,7 @@ The test suite compares this package with other sources of truth.
 | AES-256-GCM | GCM specification test cases 13 to 16, the FIPS 197 example, 50 cases compared with OpenSSL |
 | SHA-384, SHA-512 | FIPS 180-4 examples, 25 input lengths compared with OpenSSL |
 | SHA-3, SHAKE | FIPS 202 example, 25 input lengths compared with OpenSSL |
+| Fuzzing of the decoders | About 38,000 damaged inputs per run from a fixed seed: DER, PEM, Base64, key files, raw keys, ciphertexts, ML-DSA signatures, LMS keys and signatures, AES-GCM messages |
 
 The ACVP vectors come from
 [usnistgov/ACVP-Server](https://github.com/usnistgov/ACVP-Server) at commit
@@ -525,7 +527,16 @@ dart test                          # Dart VM, includes the vectors and OpenSSL
 dart test -p chrome                # JavaScript
 dart test -p chrome -c dart2wasm   # WebAssembly
 CNSA_LARGE_DATA_TESTS=1 dart test test/acvp/sha2_acvp_test.dart   # about 6 minutes
+dart -Dcnsa.fuzzScale=40 test/fuzz/decoder_fuzz_test.dart         # about 2 minutes
 ```
+
+The fuzz tests damage valid inputs and feed them to every decoder. A decoder
+may return a value or throw the exception its documentation names. Anything
+else fails the test, and so does accepting an input that is not the one
+valid encoding of the value it returned. The last command above runs
+1.5 million inputs. It found no defect. The
+[security review](doc/SECURITY_REVIEW.md#fuzzing) says how the fuzzer itself
+was checked and what it does not cover.
 
 [`tool/flutter_check`](tool/flutter_check) is a Flutter app that runs ten
 known answers and six live checks through the public API. It passes on an

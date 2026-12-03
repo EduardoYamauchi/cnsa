@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Testing:
+
+- Fuzz tests for every decoder: DER, PEM and Base64, key files, raw keys,
+  ML-KEM ciphertexts, ML-DSA signatures, LMS public keys and signatures, and
+  AES-GCM messages. Each run feeds about 38,000 damaged inputs from a fixed
+  seed on the Dart VM, JavaScript and WebAssembly. A run of 1.5 million
+  inputs found no defect.
+
 ## 0.2.0
 
 Security:

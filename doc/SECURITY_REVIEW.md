@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-03, for version 0.2.0.
+Last updated: 2026-12-03, for version 0.2.0 and the changes made after it.
 
 ## What was checked
 
@@ -22,6 +22,7 @@ Last updated: 2026-12-03, for version 0.2.0.
 | Platform equivalence | Same outputs on the Dart VM, JavaScript and WebAssembly. A Flutter app with 16 checks on an iOS simulator and an Android emulator | All pass |
 | Input validation | Wrong lengths, unreduced ML-KEM coefficients, corrupted decapsulation keys, out-of-range ML-DSA secrets, non-canonical hint encodings, inconsistent private keys | Rejected |
 | Tampering | Every single-byte change to an AES-GCM message, sampled changes to ML-DSA signatures and ML-KEM ciphertexts | Rejected or implicitly rejected |
+| Fuzzing | About 38,000 damaged inputs per run on three platforms, and one run of 1.5 million: DER, PEM, Base64, key files, raw keys, ciphertexts, signatures, LMS keys | No defect found. See [Fuzzing](#fuzzing) |
 | Division-free arithmetic | Compared with `%` and `~/` on every input of the ML-KEM reduction, around every multiple of q for the ML-DSA reduction, and on every residue for the ML-DSA rounding functions. A test scans the lattice code for both operators | All pass |
 | Timing | A statistical test in the style of dudect on 11 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found. See [Timing measurement](#timing-measurement) |
 | Line coverage | `lib/` | 99.8% |
@@ -29,6 +30,61 @@ Last updated: 2026-12-03, for version 0.2.0.
 Wycheproof found no defect in the library. Two of its groups made our test
 fail at first because the test assumed every group carries a public key.
 The test was wrong, not the code under test.
+
+## Fuzzing
+
+[`test/fuzz/decoder_fuzz_test.dart`](../test/fuzz/decoder_fuzz_test.dart)
+starts from valid inputs, damages them and feeds them to every function
+that decodes data from outside: the DER reader, the PEM and Base64 codecs,
+the eight key file decoders, the import of raw ML-KEM and ML-DSA keys,
+encapsulation, decapsulation, signing, both signature verifiers and
+`Aes256Gcm.open`.
+
+The damage comes from a random generator with a fixed seed, so a failing
+round can be replayed. Bytes are flipped, replaced, cut, repeated, inserted
+and removed. DER is also edited as a tree, with the lengths recomputed, so
+the damage reaches nested fields. The hint section of ML-DSA signatures and
+the type codes of LMS public keys have generators of their own, because
+random damage rarely gets past their first checks.
+
+A decoder passes when it does one of two things: returns, or throws the
+exception its documentation names. The tests also check what was accepted:
+
+- A DER key file that is accepted must be byte for byte the encoding this
+  package writes for the key it returned.
+- Base64 text that is accepted must be what the encoder writes for the
+  bytes it returned.
+- A damaged signature, ciphertext or AES-GCM message is never accepted.
+- A damaged raw private key is accepted only when the damage is in the one
+  field no check can cover: the implicit rejection value of ML-KEM or the
+  signing seed of ML-DSA.
+- For encapsulation keys, decapsulation keys, signing keys and LMS public
+  keys, the test decides independently of the library whether the input
+  should be accepted, and the two must agree.
+
+Result: no defect. The default run is about 38,000 inputs on the Dart VM,
+JavaScript and WebAssembly. One run of 1.5 million inputs on the Dart VM,
+on 2026-12-03, also passed.
+
+To see whether the fuzzer finds defects when they exist, 25 checks were
+removed from the decoders by hand, one at a time, and the default run was
+repeated each time. It failed for 24 of them. Seven of those escaped
+earlier versions of the tests, which is why the tree edits, the generators
+and the independent checks above exist. The one it still misses is the bound on the
+leaf number of an LMS signature. With that check removed, a signature with
+a leaf number outside the tree is still reported as invalid, because the
+walk to the root uses node numbers the signer never used. We found no input
+for which that check changes the result. This exercise was manual and is
+not repeated in CI.
+
+Limits:
+
+- The generator is not guided by coverage. It finds what random and
+  structured damage of valid inputs can reach, which is less than a
+  coverage-guided fuzzer explores.
+- Dart is memory safe, so the tests look for wrong exceptions and wrong
+  acceptances. They say nothing about timing.
+- The audit command reads source files and `pubspec.yaml`. It is not fuzzed.
 
 ## Risk register
 
