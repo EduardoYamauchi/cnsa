@@ -152,8 +152,12 @@ three runs.
 
 What this does not show:
 
-- One processor, one operating system, one compiler. No run under the JIT,
-  in a browser or on a phone.
+- The table is one processor, one operating system and one compiler. CI
+  runs the same check on a shared Linux x64 runner as an informational job.
+  Its first run, with Dart 3.14.2, flagged the control and none of the 11
+  secret-dependent cases. A shared runner is noisy and that is a single
+  run, so it supports the table without replacing a careful measurement.
+  No run under the JIT, in a browser or on a phone.
 - ML-DSA-87 signing as a whole. The rejection loop of FIPS 204 runs a
   different number of times for each signature by design, and this method
   cannot separate that from a leak. The reduction, the NTT and the rounding

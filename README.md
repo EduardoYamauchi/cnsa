@@ -439,8 +439,9 @@ row, and the control was far above it.
 
 The limits of this evidence:
 
-- It is one processor and one compiler. Nothing was measured under the JIT,
-  in a browser or on a phone.
+- The table is one processor and one compiler. CI repeats the check on a
+  shared Linux x64 runner as an informational job, and its first run agreed.
+  Nothing was measured under the JIT, in a browser or on a phone.
 - Passing does not prove constant time. It says this number of samples could
   not tell the classes apart.
 - ML-DSA-87 signing as a whole is not covered. Its rejection loop runs a
