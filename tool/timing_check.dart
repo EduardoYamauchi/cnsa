@@ -663,10 +663,17 @@ List<TimingCase> buildCases() {
   }
 
   // PEM text of a private key. The text is rebuilt before every measurement
-  // so that both classes read a string that was just allocated.
+  // so that both classes read a string that was just allocated. Each class
+  // has 32 source texts of its own, so both rebuild from memory that is laid
+  // out the same way and only the content differs. With a single source for
+  // the all-zero key, a shared Linux x64 runner flagged this case in four
+  // runs out of six, with a sign that changed from run to run.
   {
     const label = 'PRIVATE KEY';
-    final zeroText = pemEncode(label, Uint8List(dsaPrivateKeyLength)).codeUnits;
+    final zeroTexts = [
+      for (var i = 0; i < 32; i++)
+        pemEncode(label, Uint8List(dsaPrivateKeyLength)).codeUnits,
+    ];
     final randomTexts = [
       for (var i = 0; i < 32; i++)
         pemEncode(label, randomBytes(dsaPrivateKeyLength)).codeUnits,
@@ -683,7 +690,7 @@ List<TimingCase> buildCases() {
           prepare: (inputClass) {
             final index = random.nextInt(32);
             text = String.fromCharCodes(
-              inputClass == 0 ? zeroText : randomTexts[index],
+              inputClass == 0 ? zeroTexts[index] : randomTexts[index],
             );
           },
           run: () {

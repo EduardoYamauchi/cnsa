@@ -82,6 +82,8 @@ jobs:
           sdk: stable
       - run: dart pub get
       - run: dart compile exe tool/timing_check.dart -o timing_check
+      # So the log says which processor produced the numbers.
+      - run: lscpu | grep -E 'Model name|^CPU\(s\)'
       # The tool exits with 1 when a secret-dependent case is flagged. A
       # shared runner is noisy, so that is reported as a warning: a prompt to
       # measure on a quiet machine, not a verdict. Any other failure of the
