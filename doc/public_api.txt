@@ -11,9 +11,12 @@ final class Aes256Gcm
   static Uint8List generateNonce()
   static const int keyLength = 32
   static const int maxPlaintextLength = 0xfffffffe0
+  static const int messageOverhead = nonceLength + tagLength
   static const int nonceLength = 12
   Uint8List open({required Uint8List nonce, required Uint8List ciphertext, Uint8List? associatedData})
+  Uint8List openMessage({required Uint8List message, Uint8List? associatedData})
   Uint8List seal({required Uint8List nonce, required Uint8List plaintext, Uint8List? associatedData})
+  Uint8List sealMessage({required Uint8List plaintext, Uint8List? associatedData})
   static const int tagLength = 16
 
 final class AuthenticationException extends CnsaException
@@ -106,3 +109,32 @@ final class Sha512 extends Sha2
   Sha512()
   static Uint8List hash(List<int> data)
   static const int length = 64
+
+audit command, dart run cnsa:audit
+  format json
+  format text
+  json finding: file line column rule severity match problem advice
+  json report: schemaVersion filesScanned errors warnings notes findings
+  json schemaVersion 1
+  rule aes-short-key warning
+  rule curve25519 warning
+  rule dependency-crypto note
+  rule dependency-outside-suite warning
+  rule des error
+  rule diffie-hellman warning
+  rule ecdh warning
+  rule ecdsa warning
+  rule elliptic-curve warning
+  rule md5 error
+  rule ml-dsa-level warning
+  rule ml-kem-level warning
+  rule other-cipher warning
+  rule other-pqc warning
+  rule pre-standard-pqc warning
+  rule rc4 error
+  rule rsa warning
+  rule sha1 error
+  rule sha2-short warning
+  severity error
+  severity note
+  severity warning

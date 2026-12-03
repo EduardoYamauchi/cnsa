@@ -51,8 +51,18 @@ final class AuditReport {
     return buffer.toString();
   }
 
+  /// Version of the layout of [toJson].
+  ///
+  /// It goes up when a field is removed or changes its meaning. New fields
+  /// can appear without a new version, so readers should skip fields they
+  /// do not know.
+  static const int jsonSchemaVersion = 1;
+
   /// Renders the report as JSON for other tools.
+  ///
+  /// The first field, `schemaVersion`, is [jsonSchemaVersion].
   String toJson() => const JsonEncoder.withIndent('  ').convert({
+    'schemaVersion': jsonSchemaVersion,
     'filesScanned': filesScanned,
     'errors': errorCount,
     'warnings': warningCount,

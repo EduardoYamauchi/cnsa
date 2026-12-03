@@ -55,6 +55,15 @@ void main() {
     test('renders JSON that other tools can read', () {
       final report = _reportFor('final a = md5;', filesScanned: 4);
       final decoded = jsonDecode(report.toJson()) as Map<String, Object?>;
+      expect(decoded.keys, [
+        'schemaVersion',
+        'filesScanned',
+        'errors',
+        'warnings',
+        'notes',
+        'findings',
+      ]);
+      expect(decoded['schemaVersion'], 1);
       expect(decoded['filesScanned'], 4);
       expect(decoded['errors'], 1);
       expect(decoded['warnings'], 0);

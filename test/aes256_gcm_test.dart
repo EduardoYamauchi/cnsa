@@ -215,6 +215,94 @@ void main() {
       );
     });
 
+    test('sealMessage puts a fresh nonce in front of the sealed data', () {
+      final cipher = Aes256Gcm(key);
+      final sealed = cipher.sealMessage(
+        plaintext: message,
+        associatedData: header,
+      );
+      expect(Aes256Gcm.messageOverhead, 28);
+      expect(sealed, hasLength(message.length + 28));
+      expect(
+        sealed.sublist(12),
+        cipher.seal(
+          nonce: sealed.sublist(0, 12),
+          plaintext: message,
+          associatedData: header,
+        ),
+      );
+      expect(
+        cipher.openMessage(message: sealed, associatedData: header),
+        message,
+      );
+
+      final again = cipher.sealMessage(
+        plaintext: message,
+        associatedData: header,
+      );
+      expect(again.sublist(0, 12), isNot(sealed.sublist(0, 12)));
+      expect(again, isNot(sealed));
+    });
+
+    test('sealMessage and openMessage handle an empty plaintext', () {
+      final cipher = Aes256Gcm(key);
+      final sealed = cipher.sealMessage(plaintext: Uint8List(0));
+      expect(sealed, hasLength(28));
+      expect(cipher.openMessage(message: sealed), isEmpty);
+    });
+
+    test('openMessage rejects every single-bit change', () {
+      final cipher = Aes256Gcm(key);
+      final sealed = cipher.sealMessage(
+        plaintext: pattern(20, 7),
+        associatedData: header,
+      );
+      for (var bit = 0; bit < sealed.length * 8; bit++) {
+        final tampered = Uint8List.fromList(sealed);
+        tampered[bit >> 3] ^= 1 << (bit & 7);
+        expect(
+          () => cipher.openMessage(message: tampered, associatedData: header),
+          throwsA(isA<AuthenticationException>()),
+          reason: 'bit $bit',
+        );
+      }
+      expect(
+        () => cipher.openMessage(message: sealed),
+        throwsA(isA<AuthenticationException>()),
+      );
+      expect(
+        () => Aes256Gcm(
+          pattern(32, 10),
+        ).openMessage(message: sealed, associatedData: header),
+        throwsA(isA<AuthenticationException>()),
+      );
+    });
+
+    test('openMessage rejects input shorter than a nonce and a tag', () {
+      for (final length in [0, 12, 16, 27]) {
+        expect(
+          () => Aes256Gcm(key).openMessage(message: Uint8List(length)),
+          throwsA(isA<AuthenticationException>()),
+          reason: 'length $length',
+        );
+      }
+    });
+
+    test('exceptions print their class name and message', () {
+      expect(
+        const AuthenticationException('a').toString(),
+        'AuthenticationException: a',
+      );
+      expect(
+        const InvalidKeyException('b').toString(),
+        'InvalidKeyException: b',
+      );
+      expect(
+        const InvalidCiphertextException('c').toString(),
+        'InvalidCiphertextException: c',
+      );
+    });
+
     test('rejects input shorter than a tag', () {
       expect(
         () => Aes256Gcm(key).open(nonce: nonce, ciphertext: Uint8List(15)),

@@ -22,7 +22,7 @@ Last updated: 2026-12-03, for version 0.2.0 and the changes made after it.
 | Platform equivalence | Same outputs on the Dart VM, JavaScript and WebAssembly. A Flutter app with 16 checks on an iOS simulator and an Android emulator | All pass |
 | Input validation | Wrong lengths, unreduced ML-KEM coefficients, corrupted decapsulation keys, out-of-range ML-DSA secrets, non-canonical hint encodings, inconsistent private keys | Rejected |
 | Tampering | Every single-byte change to an AES-GCM message, sampled changes to ML-DSA signatures and ML-KEM ciphertexts | Rejected or implicitly rejected |
-| Fuzzing | About 38,000 damaged inputs per run on three platforms, and one run of 1.5 million: DER, PEM, Base64, key files, raw keys, ciphertexts, signatures, LMS keys | No defect found. See [Fuzzing](#fuzzing) |
+| Fuzzing | About 40,000 damaged inputs per run on three platforms, and runs of 1.5 and 1.6 million: DER, PEM, Base64, key files, raw keys, ciphertexts, signatures, LMS keys | No defect found. See [Fuzzing](#fuzzing) |
 | Division-free arithmetic | Compared with `%` and `~/` on every input of the ML-KEM reduction, around every multiple of q for the ML-DSA reduction, and on every residue for the ML-DSA rounding functions. A test scans the lattice code for both operators | All pass |
 | Timing | A statistical test in the style of dudect on 11 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found. See [Timing measurement](#timing-measurement) |
 | Line coverage | `lib/` | 99.8% |
@@ -37,8 +37,8 @@ The test was wrong, not the code under test.
 starts from valid inputs, damages them and feeds them to every function
 that decodes data from outside: the DER reader, the PEM and Base64 codecs,
 the eight key file decoders, the import of raw ML-KEM and ML-DSA keys,
-encapsulation, decapsulation, signing, both signature verifiers and
-`Aes256Gcm.open`.
+encapsulation, decapsulation, signing, both signature verifiers,
+`Aes256Gcm.open` and `Aes256Gcm.openMessage`.
 
 The damage comes from a random generator with a fixed seed, so a failing
 round can be replayed. Bytes are flipped, replaced, cut, repeated, inserted
@@ -62,9 +62,9 @@ exception its documentation names. The tests also check what was accepted:
   keys, the test decides independently of the library whether the input
   should be accepted, and the two must agree.
 
-Result: no defect. The default run is about 38,000 inputs on the Dart VM,
-JavaScript and WebAssembly. One run of 1.5 million inputs on the Dart VM,
-on 2026-12-03, also passed.
+Result: no defect. The default run is about 40,000 inputs on the Dart VM,
+JavaScript and WebAssembly. Two longer runs on the Dart VM on 2026-12-03,
+of 1.5 million and 1.6 million inputs, also passed.
 
 To see whether the fuzzer finds defects when they exist, 25 checks were
 removed from the decoders by hand, one at a time, and the default run was
@@ -248,10 +248,13 @@ resistance.
 
 ### R-06 Nonce reuse in AES-GCM by the caller
 
-Reusing a nonce with the same key breaks GCM. The API takes the nonce as a
-required named argument, offers `Aes256Gcm.generateNonce()` and documents the
-limit of 2^32 messages per key for random nonces. It does not track nonces
-for the caller.
+Reusing a nonce with the same key breaks GCM. `Aes256Gcm.sealMessage`
+generates a random nonce for every message and stores it with the
+ciphertext, so a caller who uses it never handles a nonce. `Aes256Gcm.seal`
+still takes the nonce as a required named argument, for protocols that
+define their own. The limit of 2^32 messages per key for random nonces is
+documented. The package does not track nonces or count messages for the
+caller.
 
 ### R-07 Weak platform random number generator
 

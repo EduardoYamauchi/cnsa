@@ -2,16 +2,32 @@
 
 ## Unreleased
 
+Added:
+
+- `Aes256Gcm.sealMessage` and `Aes256Gcm.openMessage`. `sealMessage` picks a
+  fresh random nonce and returns the nonce, the ciphertext and the tag as
+  one value, so the caller has no nonce to manage. `seal` and `open` are
+  unchanged.
+- `Aes256Gcm.messageOverhead`, the 28 bytes `sealMessage` adds.
+- The JSON report of the audit starts with `"schemaVersion": 1`.
+
+Fixed:
+
+- `toString()` of the exceptions printed a meaningless class name, such as
+  `minified:az`, in a minified JavaScript build. It now prints the real
+  name on every platform.
+
 Testing:
 
 - Fuzz tests for every decoder: DER, PEM and Base64, key files, raw keys,
   ML-KEM ciphertexts, ML-DSA signatures, LMS public keys and signatures, and
-  AES-GCM messages. Each run feeds about 38,000 damaged inputs from a fixed
-  seed on the Dart VM, JavaScript and WebAssembly. A run of 1.5 million
+  AES-GCM messages. Each run feeds about 40,000 damaged inputs from a fixed
+  seed on the Dart VM, JavaScript and WebAssembly. A run of 1.6 million
   inputs found no defect.
-- `doc/public_api.txt` lists the public API with full signatures, and CI
-  fails when the source and that file disagree. A breaking change now needs
-  a visible edit of the snapshot.
+- `doc/public_api.txt` lists the public API with full signatures, and the
+  rules and JSON fields of the audit. CI fails when the source and that
+  file disagree. A breaking change now needs a visible edit of the
+  snapshot.
 
 ## 0.2.0
 

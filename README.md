@@ -159,23 +159,29 @@ give the same signature.
 final key = Aes256Gcm.generateKey();
 final cipher = Aes256Gcm(key);
 
-final nonce = Aes256Gcm.generateNonce();
-final sealed = cipher.seal(
-  nonce: nonce,
+final sealed = cipher.sealMessage(
   plaintext: message,
   associatedData: header, // optional, authenticated but not encrypted
 );
 
-final opened = cipher.open(
-  nonce: nonce,
-  ciphertext: sealed,
-  associatedData: header,
-);
+final opened = cipher.openMessage(message: sealed, associatedData: header);
 ```
 
-`seal` returns the ciphertext followed by a 16-byte tag. `open` throws
-`AuthenticationException` if the ciphertext, the tag, the nonce, the
-associated data or the key is wrong.
+`sealMessage` picks a fresh random nonce and returns one value to store or
+send: the 12-byte nonce, the ciphertext and the 16-byte tag. `openMessage`
+throws `AuthenticationException` if any part of it, the associated data or
+the key is wrong.
+
+When a protocol defines its own nonces, or keeps them apart from the
+ciphertext, pass the nonce yourself:
+
+```dart
+final nonce = Aes256Gcm.generateNonce();
+final sealed = cipher.seal(nonce: nonce, plaintext: message);
+final opened = cipher.open(nonce: nonce, ciphertext: sealed);
+```
+
+`seal` returns the ciphertext followed by the tag, without the nonce.
 
 Never use a nonce twice with the same key. Doing so breaks both the
 confidentiality and the authenticity of GCM. With random nonces, change the
@@ -324,7 +330,7 @@ cnsa_audit lib
 | Option | Effect |
 | --- | --- |
 | `[paths]` | Files or directories to check. Default: the current directory |
-| `--format=json` | Machine-readable output |
+| `--format=json` | Machine-readable output. Its first field, `schemaVersion`, changes when a field is removed or changes meaning |
 | `--fail-on=error` | Only broken algorithms fail the run. Also `note`, `warning` (default) and `never` |
 | `--list-rules` | Print every rule |
 
@@ -392,7 +398,7 @@ These are facts you can check. Each one links to its evidence.
 | Project Wycheproof | All 1052 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
 | Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
 | Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 11 operations, on one machine | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
-| Fuzzing | About 38,000 damaged inputs reach the decoders on every commit, and none gets an undocumented reaction | [`test/fuzz`](test/fuzz), [Fuzzing](doc/SECURITY_REVIEW.md#fuzzing) |
+| Fuzzing | About 40,000 damaged inputs reach the decoders on every commit, and none gets an undocumented reaction | [`test/fuzz`](test/fuzz), [Fuzzing](doc/SECURITY_REVIEW.md#fuzzing) |
 | Phones | A Flutter app runs 16 checks on an iOS simulator and an Android emulator. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
 | Platforms | The same tests pass on the Dart VM, JavaScript and WebAssembly, on the oldest supported SDK and the newest | [CI test matrix](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
@@ -507,7 +513,7 @@ The test suite compares this package with other sources of truth.
 | AES-256-GCM | GCM specification test cases 13 to 16, the FIPS 197 example, 50 cases compared with OpenSSL |
 | SHA-384, SHA-512 | FIPS 180-4 examples, 25 input lengths compared with OpenSSL |
 | SHA-3, SHAKE | FIPS 202 example, 25 input lengths compared with OpenSSL |
-| Fuzzing of the decoders | About 38,000 damaged inputs per run from a fixed seed: DER, PEM, Base64, key files, raw keys, ciphertexts, ML-DSA signatures, LMS keys and signatures, AES-GCM messages |
+| Fuzzing of the decoders | About 40,000 damaged inputs per run from a fixed seed: DER, PEM, Base64, key files, raw keys, ciphertexts, ML-DSA signatures, LMS keys and signatures, AES-GCM messages |
 
 The ACVP vectors come from
 [usnistgov/ACVP-Server](https://github.com/usnistgov/ACVP-Server) at commit
@@ -535,7 +541,7 @@ The fuzz tests damage valid inputs and feed them to every decoder. A decoder
 may return a value or throw the exception its documentation names. Anything
 else fails the test, and so does accepting an input that is not the one
 valid encoding of the value it returned. The last command above runs
-1.5 million inputs. It found no defect. The
+1.6 million inputs. It found no defect. The
 [security review](doc/SECURITY_REVIEW.md#fuzzing) says how the fuzzer itself
 was checked and what it does not cover.
 
@@ -664,8 +670,18 @@ and constant with its signature. CI compares it with the source on every
 commit, so the API cannot change without an edit of that file showing up in
 review.
 
-Still open before 1.0: the rule names and the JSON output of the audit, and
-anything an independent review asks to change.
+The snapshot also pins what scripts rely on in the audit command: the rule
+identifiers, the severities and the fields of the JSON report.
+
+Still open before 1.0, because each one would be a breaking change later:
+
+- Whether `CnsaException` stays `sealed`. A sealed type lets callers switch
+  over every exception, and it makes every new exception type a breaking
+  change.
+- Whether `Aes256Gcm.seal` keeps returning the ciphertext and the tag as one
+  value, now that `sealMessage` covers the common case.
+- The final names of the audit rules.
+- Anything an independent review asks to change.
 
 ## Contributing
 

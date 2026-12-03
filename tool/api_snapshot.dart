@@ -2,9 +2,11 @@
 // snapshot kept in the repository.
 //
 // The snapshot lists every public class, constructor, method, field and
-// constant that `lib/cnsa.dart` exports, with its full signature. CI fails
-// when the source and the snapshot disagree, so a change to the API is
-// always a visible, deliberate edit of that file and never an accident.
+// constant that `lib/cnsa.dart` exports, with its full signature, and what
+// scripts rely on in the audit command: its rules, its severities and the
+// fields of its JSON report. CI fails when the source and the snapshot
+// disagree, so a change to either is always a visible, deliberate edit of
+// that file and never an accident.
 //
 // Usage, from the root of the package:
 //
@@ -17,7 +19,13 @@
 // declarations this package uses. It stops with an error on source it does
 // not understand instead of guessing.
 
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:cnsa/src/audit/options.dart';
+import 'package:cnsa/src/audit/report.dart';
+import 'package:cnsa/src/audit/rules.dart';
+import 'package:cnsa/src/audit/scanner.dart';
 
 /// Where the snapshot lives, relative to the root of the package.
 const String snapshotPath = 'doc/public_api.txt';
@@ -80,7 +88,41 @@ String describePublicApi({String root = '.'}) {
     final path = tokens[1].text.substring(1, tokens[1].text.length - 1);
     sources.add(File('$root/lib/$path').readAsStringSync());
   }
-  return describeSources(sources);
+  return '${describeSources(sources)}\n${describeAuditInterface()}';
+}
+
+/// Describes what a script that runs `dart run cnsa:audit` depends on: the
+/// identifiers and severities of the rules, the names of the severities and
+/// formats, and the fields of the JSON report.
+String describeAuditInterface() {
+  final rules = [...cnsaAuditRules, ...cnsaDependencyRules];
+  final sample = AuditReport(
+    findings: [
+      AuditFinding(
+        rule: rules.first,
+        path: 'lib/a.dart',
+        line: 1,
+        column: 1,
+        match: 'a',
+      ),
+    ],
+    filesScanned: 1,
+  );
+  final report = jsonDecode(sample.toJson()) as Map<String, Object?>;
+  final finding = (report['findings']! as List<Object?>).first;
+  final lines = [
+    for (final format in AuditFormat.values) 'format ${format.name}',
+    'json finding: ${(finding! as Map<String, Object?>).keys.join(' ')}',
+    'json report: ${report.keys.join(' ')}',
+    'json schemaVersion ${AuditReport.jsonSchemaVersion}',
+    for (final rule in rules) 'rule ${rule.id} ${rule.severity.name}',
+    for (final severity in AuditSeverity.values) 'severity ${severity.name}',
+  ]..sort();
+  return [
+    'audit command, dart run cnsa:audit',
+    for (final line in lines) '  $line',
+    '',
+  ].join('\n');
 }
 
 /// Describes the public declarations of the Dart [sources].

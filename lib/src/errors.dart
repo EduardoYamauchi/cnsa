@@ -13,7 +13,15 @@ sealed class CnsaException implements Exception {
   final String message;
 
   @override
-  String toString() => '$runtimeType: $message';
+  String toString() => '$_name: $message';
+
+  /// The name of the class, written out because a minified web build
+  /// renames classes and `runtimeType` would print the short name.
+  String get _name => switch (this) {
+    InvalidKeyException() => 'InvalidKeyException',
+    InvalidCiphertextException() => 'InvalidCiphertextException',
+    AuthenticationException() => 'AuthenticationException',
+  };
 }
 
 /// Thrown when a key has the wrong length or fails the validity checks of its

@@ -20,15 +20,19 @@ const int _mask32 = 0xffffffff;
 /// final key = Aes256Gcm.generateKey();
 /// final cipher = Aes256Gcm(key);
 ///
-/// final nonce = Aes256Gcm.generateNonce();
-/// final sealed = cipher.seal(nonce: nonce, plaintext: message);
-/// final opened = cipher.open(nonce: nonce, ciphertext: sealed);
+/// final sealed = cipher.sealMessage(plaintext: message);
+/// final opened = cipher.openMessage(message: sealed);
 /// ```
+///
+/// [sealMessage] picks a fresh random nonce and stores it in front of the
+/// ciphertext, so there is no nonce to manage. Use [seal] and [open] when a
+/// protocol defines its own nonces or keeps them apart from the ciphertext.
 ///
 /// **Never use the same nonce twice with the same key.** A repeated nonce
 /// reveals the XOR of the two plaintexts and lets an attacker forge messages.
-/// Random nonces from [generateNonce] are safe for up to 2^32 messages per
-/// key (NIST SP 800-38D, section 8.3). Rotate the key before that.
+/// Random nonces, from [sealMessage] or [generateNonce], are safe for up to
+/// 2^32 messages per key (NIST SP 800-38D, section 8.3). Rotate the key
+/// before that.
 final class Aes256Gcm {
   /// Creates a cipher for the 32-byte [key].
   ///
@@ -48,6 +52,10 @@ final class Aes256Gcm {
 
   /// Authentication tag length in bytes.
   static const int tagLength = 16;
+
+  /// Number of bytes [sealMessage] adds to the plaintext: the nonce and the
+  /// tag.
+  static const int messageOverhead = nonceLength + tagLength;
 
   /// Largest plaintext GCM can encrypt under one nonce, in bytes.
   static const int maxPlaintextLength = 0xfffffffe0;
@@ -78,22 +86,67 @@ final class Aes256Gcm {
     Uint8List? associatedData,
   }) {
     _checkNonce(nonce);
-    if (plaintext.length > maxPlaintextLength) {
-      throw ArgumentError.value(
-        plaintext.length,
-        'plaintext.length',
-        'GCM cannot encrypt more than $maxPlaintextLength bytes per nonce',
+    _checkPlaintext(plaintext);
+    final output = Uint8List(plaintext.length + tagLength);
+    _sealInto(output, nonce, plaintext, associatedData);
+    return output;
+  }
+
+  /// Encrypts [plaintext] under a fresh random nonce and returns one
+  /// self-contained message: the 12-byte nonce, the ciphertext and the
+  /// 16-byte authentication tag, in that order.
+  ///
+  /// The nonce is generated here, so it cannot be reused by mistake, and it
+  /// travels inside the message, so there is nothing else to store or send.
+  /// The result is [messageOverhead] bytes longer than the plaintext.
+  /// Decrypt it with [openMessage].
+  ///
+  /// [associatedData] is authenticated but not encrypted. Pass the same value
+  /// to [openMessage].
+  ///
+  /// A random nonce is safe for up to 2^32 messages per key (NIST
+  /// SP 800-38D, section 8.3). Rotate the key before that.
+  ///
+  /// Throws [ArgumentError] if the plaintext is longer than
+  /// [maxPlaintextLength].
+  Uint8List sealMessage({
+    required Uint8List plaintext,
+    Uint8List? associatedData,
+  }) {
+    _checkPlaintext(plaintext);
+    final nonce = generateNonce();
+    final message = Uint8List(plaintext.length + messageOverhead)
+      ..setRange(0, nonceLength, nonce);
+    _sealInto(
+      Uint8List.sublistView(message, nonceLength),
+      nonce,
+      plaintext,
+      associatedData,
+    );
+    return message;
+  }
+
+  /// Verifies and decrypts a [message] made by [sealMessage].
+  ///
+  /// [associatedData] must match the value passed to [sealMessage].
+  ///
+  /// Throws [AuthenticationException] if anything was altered, the key is
+  /// wrong or the message is too short to hold a nonce and a tag. No
+  /// plaintext is returned in that case.
+  Uint8List openMessage({
+    required Uint8List message,
+    Uint8List? associatedData,
+  }) {
+    if (message.length < messageOverhead) {
+      throw const AuthenticationException(
+        'Message is shorter than a nonce and an authentication tag.',
       );
     }
-    final output = Uint8List(plaintext.length + tagLength);
-    _applyKeystream(nonce, plaintext, output);
-    final tag = _computeTag(
-      nonce,
-      associatedData,
-      Uint8List.sublistView(output, 0, plaintext.length),
+    return open(
+      nonce: Uint8List.sublistView(message, 0, nonceLength),
+      ciphertext: Uint8List.sublistView(message, nonceLength),
+      associatedData: associatedData,
     );
-    output.setRange(plaintext.length, output.length, tag);
-    return output;
   }
 
   /// Verifies and decrypts the output of [seal].
@@ -135,6 +188,33 @@ final class Aes256Gcm {
       );
     }
     return key;
+  }
+
+  static void _checkPlaintext(Uint8List plaintext) {
+    if (plaintext.length > maxPlaintextLength) {
+      throw ArgumentError.value(
+        plaintext.length,
+        'plaintext.length',
+        'GCM cannot encrypt more than $maxPlaintextLength bytes per nonce',
+      );
+    }
+  }
+
+  /// Writes the ciphertext of [plaintext] and its tag to [output], which is
+  /// [tagLength] bytes longer than the plaintext.
+  void _sealInto(
+    Uint8List output,
+    Uint8List nonce,
+    Uint8List plaintext,
+    Uint8List? associatedData,
+  ) {
+    _applyKeystream(nonce, plaintext, output);
+    final tag = _computeTag(
+      nonce,
+      associatedData,
+      Uint8List.sublistView(output, 0, plaintext.length),
+    );
+    output.setRange(plaintext.length, output.length, tag);
   }
 
   static void _checkNonce(Uint8List nonce) {

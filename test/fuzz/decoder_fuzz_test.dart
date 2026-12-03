@@ -10,7 +10,7 @@
 // also compared with that encoding, so a decoder that lets extra or
 // altered bytes through fails as well.
 //
-// The default run feeds about 38,000 inputs and takes a few seconds. A
+// The default run feeds about 40,000 inputs and takes a few seconds. A
 // longer one multiplies every count:
 //
 //   dart -Dcnsa.fuzzScale=50 test/fuzz/decoder_fuzz_test.dart
@@ -829,6 +829,29 @@ void main() {
           () => cipher.open(
             nonce: nonce,
             ciphertext: input,
+            associatedData: associatedData,
+          ),
+          (error) => error is AuthenticationException,
+        );
+      },
+      check: expectAllRejected,
+    );
+
+    final message = cipher.sealMessage(
+      plaintext: pattern(70, 14),
+      associatedData: associatedData,
+    );
+
+    fuzzTest(
+      'a damaged message with its nonce in front never opens',
+      seed: 0x0a650002,
+      rounds: 2000,
+      round: (random, tally) {
+        final input = mutateBytes(random, message, focusLength: 12);
+        tally.run(
+          input,
+          () => cipher.openMessage(
+            message: input,
             associatedData: associatedData,
           ),
           (error) => error is AuthenticationException,
