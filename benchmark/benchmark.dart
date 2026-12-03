@@ -135,6 +135,7 @@ void main(List<String> arguments) {
       () => MlDsa87.verify(dsa.publicKey, message, signature),
     ),
     _measure(
+      // The name of an LMS parameter set. cnsa-audit: ignore
       'LMS verify, SHA-256/192 H5 W8',
       () => Lms.verify(lmsPublicKey, lmsMessage, lmsSignature),
     ),

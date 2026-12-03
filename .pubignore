@@ -6,10 +6,13 @@ doc/api/
 coverage/
 .DS_Store
 
-# About 13 MB of NIST and Wycheproof vectors. They stay in the repository.
+# About 15 MB of NIST and Wycheproof vectors. They stay in the repository.
 # The tests that need them skip themselves when the files are missing.
 test/vectors/*.json
 test/vectors/wycheproof/
 
 # A Flutter app used to test the package on phones.
 tool/flutter_check/
+
+# A benchmark of the classical algorithms, with a dependency of its own.
+benchmark/baseline/

@@ -1,0 +1,11 @@
+name: cnsa1_baseline
+description: Times the CNSA 1.0 public-key algorithms in pure Dart, as a baseline.
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  # The classical algorithms are the point of this baseline.
+  # cnsa-audit: ignore
+  pointycastle: 4.0.0
