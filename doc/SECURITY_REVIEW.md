@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-03, for version 0.1.0.
+Last updated: 2026-12-03, for version 0.1.1.
 
 ## What was checked
 
@@ -19,6 +19,7 @@ Last updated: 2026-12-03, for version 0.1.0.
 | Platform equivalence | Same outputs on the Dart VM, JavaScript and WebAssembly | All pass |
 | Input validation | Wrong lengths, unreduced ML-KEM coefficients, corrupted decapsulation keys, out-of-range ML-DSA secrets, non-canonical hint encodings | Rejected |
 | Tampering | Every single-byte change to an AES-GCM message, sampled changes to ML-DSA signatures and ML-KEM ciphertexts | Rejected or implicitly rejected |
+| Division-free arithmetic | Compared with `%` and `~/` on every input of the ML-KEM reduction, around every multiple of q for the ML-DSA reduction, and on every residue for the ML-DSA rounding functions. A test scans the lattice code for both operators | All pass |
 | Line coverage | `lib/` | 99.8% |
 
 ## Risk register
@@ -28,7 +29,7 @@ it applies.
 
 | ID | Risk | Severity | Status |
 | --- | --- | --- | --- |
-| R-01 | Division by q on secret values | High | Open, fix planned |
+| R-01 | Division by q on secret values | High | Fixed in 0.1.1 |
 | R-02 | Table lookups indexed by secrets in AES and GHASH | Medium | Open |
 | R-03 | No constant-time guarantee from the Dart runtime | Medium | Accepted, documented |
 | R-04 | Key material cannot be erased from memory | Medium | Accepted, documented |
@@ -41,22 +42,37 @@ it applies.
 
 ### R-01 Division by q on secret values
 
-The modular arithmetic of ML-KEM and ML-DSA uses the `%` and `~/` operators
-with secret operands. On many processors the division instruction takes a
-time that depends on its inputs. This is the class of weakness published as
-KyberSlash for the reference implementation of Kyber, where the division in
-message compression leaked the secret key to an attacker who could time
+Version 0.1.0 reduced modulo q with the `%` and `~/` operators on secret
+operands. On many processors the division instruction takes a time that
+depends on its inputs. This is the class of weakness published as KyberSlash
+for the reference implementation of Kyber, where the division in message
+compression leaked the secret key to an attacker who could time
 decapsulation.
 
-Affected code: `kemCompress` in `lib/src/mlkem/codec.dart`, the NTT and
-multiplication routines in `lib/src/mlkem/ntt.dart` and
-`lib/src/mldsa/ntt.dart`, and the rounding functions in
-`lib/src/mldsa/rounding.dart`.
+Fixed in 0.1.1. The code under `lib/src/mlkem` and `lib/src/mldsa` no longer
+contains either operator.
 
-Plan: replace division by multiplication with precomputed constants (Barrett
-reduction), in a form that stays correct in JavaScript where integers are
-doubles. Until then, do not expose private key operations to an attacker who
-can measure their duration.
+- ML-KEM reduces with an integer Barrett reduction, in
+  `lib/src/mlkem/field.dart`. Message compression takes its quotient the same
+  way.
+- A product of two ML-DSA residues needs 46 bits, more than shifts handle on
+  the web. `lib/src/mldsa/field.dart` multiplies by the reciprocal of q in
+  double precision and corrects the result with integer arithmetic.
+- The ML-DSA rounding functions use the shift and mask form of the Dilithium
+  reference implementation.
+- The check that rejects a signature candidate used to compare a secret
+  coefficient with the bound on each side of zero, which could reveal its
+  sign. It now compares the absolute value.
+
+Evidence: `test/field_arithmetic_test.dart` compares the new arithmetic with
+`%` and `~/`, on the whole domain where that is feasible.
+`test/no_division_test.dart` fails if either operator returns. The 240 NIST
+vectors and the OpenSSL checks pass unchanged.
+
+What this does not show: the fix is at the source level. Nobody has measured
+the timing of the compiled code, so R-03 still applies. In particular, we
+have no measurement of how the double precision multiplication in ML-DSA
+behaves on each processor.
 
 ### R-02 Table lookups indexed by secrets in AES and GHASH
 

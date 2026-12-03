@@ -237,6 +237,14 @@ It exits with code 1 when it finds something, so it works as a CI gate:
 - run: dart run cnsa:audit lib
 ```
 
+To audit a project that does not depend on this package, install the command
+once and run it anywhere:
+
+```sh
+dart pub global activate cnsa
+cnsa_audit lib
+```
+
 | Option | Effect |
 | --- | --- |
 | `[paths]` | Files or directories to check. Default: the current directory |
@@ -296,6 +304,7 @@ These are facts you can check. Each one links to its evidence.
 | Repository health | OpenSSF Scorecard runs weekly and on every push | [Scorecard report](https://securityscorecards.dev/viewer/?uri=github.com/EduardoYamauchi/cnsa) |
 | Vulnerability reports | Private reporting is enabled | [SECURITY.md](SECURITY.md) |
 | Static analysis | Strict analyzer settings, zero warnings, every public member documented | [`analysis_options.yaml`](analysis_options.yaml) |
+| No division on secrets | The ML-KEM and ML-DSA code contains no `%` or `~/`, the cause of KyberSlash. A test fails if one comes back | [`test/no_division_test.dart`](test/no_division_test.dart) |
 | Self-audit | The package passes its own CNSA 2.0 audit in CI | [CI analyze job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
 | Known risks | Tracked in the open, with severity and status | [Risk register](doc/SECURITY_REVIEW.md) |
 
@@ -304,13 +313,17 @@ validation, which a pure Dart library is unlikely to ever get.
 
 ### Constant-timeness
 
-Dart offers no way to guarantee constant-time execution. The JIT, the garbage
-collector and integer division all get in the way. The code compares tags and
-selects the ML-KEM rejection secret without branching on secrets, but that is
-best effort. If an attacker can measure how long your private key operations
-take, assume this package leaks. The
-[risk register](doc/SECURITY_REVIEW.md) lists the specific weaknesses and
-what is planned for each.
+Dart offers no way to guarantee constant-time execution, because the JIT and
+the garbage collector decide what really runs. The source avoids the leaks
+that are known for these algorithms. ML-KEM and ML-DSA never divide a secret
+value, and a test fails if a division operator comes back. Tags are compared
+and the ML-KEM rejection secret is selected without branching on secrets.
+
+That is best effort. Nobody has measured the timing of the compiled code, and
+AES and GHASH still use tables indexed by secret bytes. If an attacker can
+measure how long your private key operations take, assume this package
+leaks. The [risk register](doc/SECURITY_REVIEW.md) lists the specific
+weaknesses and what is planned for each.
 
 ### Memory
 
@@ -374,14 +387,14 @@ Measured on an Apple M2 Max with Dart 3.12, compiled ahead of time. Run
 
 | Operation | Time |
 | --- | --- |
-| ML-KEM-1024 key generation | 0.53 ms |
-| ML-KEM-1024 encapsulate | 0.53 ms |
-| ML-KEM-1024 decapsulate | 0.63 ms |
+| ML-KEM-1024 key generation | 0.55 ms |
+| ML-KEM-1024 encapsulate | 0.55 ms |
+| ML-KEM-1024 decapsulate | 0.65 ms |
 | ML-DSA-87 key generation | 2.4 ms |
-| ML-DSA-87 sign | 3.8 ms |
-| ML-DSA-87 verify | 2.3 ms |
-| AES-256-GCM, 1 MiB | 80 ms |
-| SHA-384 or SHA-512, 1 MiB | 12 ms |
+| ML-DSA-87 sign | 4.1 ms |
+| ML-DSA-87 verify | 2.4 ms |
+| AES-256-GCM, 1 MiB | 82 ms |
+| SHA-384 or SHA-512, 1 MiB | 13 ms |
 
 The code is written to be read. AES-256-GCM in particular is much slower
 than a native library with hardware support.
@@ -395,6 +408,9 @@ algorithm number they implement, and names follow the FIPS documents.
   parameter sets, so there is nothing to misconfigure.
 - Arithmetic never needs more than 53 bits. That is why the same code is
   correct on the VM and on the web, where integers are doubles.
+- Modular reduction never divides. ML-KEM uses an integer Barrett reduction.
+  ML-DSA products are too wide for that on the web, so it multiplies by the
+  reciprocal of q in double precision and corrects the result with integers.
 - Tables are computed, not typed. The AES S-box and the NTT roots are derived
   from their definitions when the library loads.
 - The deterministic core of each algorithm takes its randomness as an

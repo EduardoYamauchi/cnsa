@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.1
+
+- ML-KEM-1024 and ML-DSA-87 no longer divide secret values. Modular
+  reduction, message compression and the ML-DSA rounding functions now use
+  multiplications, shifts and masks. Division by a secret was the cause of
+  the KyberSlash timing attacks, and it was risk R-01 of the
+  [risk register](doc/SECURITY_REVIEW.md).
+- ML-DSA-87 signing no longer branches on the sign of a secret coefficient
+  when it rejects a candidate signature.
+- A test now fails if a division operator returns to the lattice code.
+- The README documents `dart pub global activate cnsa`.
+
+The API and every output are unchanged.
+
 ## 0.1.0
 
 First release.
