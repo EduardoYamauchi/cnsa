@@ -434,39 +434,63 @@ List<TimingCase> buildCases() {
     );
   }
 
-  // Tag comparison, and the control that must be flagged.
+  // Tag comparison. An attacker who forges a tag byte by byte needs the
+  // running time to depend on where the first wrong byte is, so the classes
+  // are two rejected candidates that differ in that position. The control
+  // must be flagged on the same classes.
   {
     final reference = randomBytes(64);
     final candidate = Uint8List(64);
-    void prepare(int inputClass) {
+    void prepareRejected(int inputClass) {
       candidate.setAll(0, reference);
-      if (inputClass == 1) candidate[0] ^= 1;
+      candidate[inputClass == 0 ? 0 : 63] ^= 1;
+    }
+
+    // The outcome of a comparison is public: the caller sees an exception or
+    // a result. This case reports whether accepting and rejecting take the
+    // same time, for information.
+    void prepareOutcome(int inputClass) {
+      candidate.setAll(0, reference);
+      candidate[0] ^= inputClass;
+    }
+
+    void compare() {
+      var equal = 0;
+      for (var round = 0; round < 1024; round++) {
+        if (constantTimeEquals(reference, candidate)) equal++;
+      }
+      sink ^= equal;
     }
 
     cases
       ..add(
         TimingCase(
           'Constant-time comparison',
+          classA: 'first byte differs',
+          classB: 'last byte differs',
+          samples: 20000,
+          prepare: prepareRejected,
+          run: compare,
+        ),
+      )
+      ..add(
+        TimingCase(
+          'Constant-time comparison, outcome (public data only)',
           classA: 'equal',
           classB: 'first byte differs',
           samples: 20000,
-          prepare: prepare,
-          run: () {
-            var equal = 0;
-            for (var round = 0; round < 1024; round++) {
-              if (constantTimeEquals(reference, candidate)) equal++;
-            }
-            sink ^= equal;
-          },
+          prepare: prepareOutcome,
+          isPublic: true,
+          run: compare,
         ),
       )
       ..add(
         TimingCase(
           'Control: comparison with early exit',
-          classA: 'equal',
-          classB: 'first byte differs',
+          classA: 'first byte differs',
+          classB: 'last byte differs',
           samples: 20000,
-          prepare: prepare,
+          prepare: prepareRejected,
           isControl: true,
           run: () {
             var equal = 0;
