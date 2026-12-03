@@ -390,14 +390,14 @@ it is not sufficient.
 
 These are facts you can check. Each one links to its evidence.
 
-![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 11 operations. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v1.0.0/doc/images/evidence-dark.png)
+![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 20 operations, decoders fuzzed with 40,000 inputs, 14 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
 
 | Signal | What it means | Evidence |
 | --- | --- | --- |
 | NIST ACVP vectors | All 1422 cases pass: ML-KEM-1024, pure ML-DSA-87, SHA-384, SHA-512 and LMS verification | [`test/acvp`](test/acvp), run on every commit |
 | Project Wycheproof | All 1052 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
 | Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
-| Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 11 operations, on one machine | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
+| Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 20 operations, on one machine. ML-DSA key generation varies with the seed, as FIPS 204 specifies | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
 | Fuzzing | About 40,000 damaged inputs reach the decoders on every commit, and none gets an undocumented reaction | [`test/fuzz`](test/fuzz), [Fuzzing](doc/SECURITY_REVIEW.md#fuzzing) |
 | Phones | A Flutter app runs 16 checks on an iOS simulator and an Android emulator. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
@@ -438,21 +438,35 @@ the style of [dudect](https://eprint.iacr.org/2016/1123). It times an
 operation on two classes of input that differ only in secret data and
 compares the two with Welch's t-test.
 
-![Dot plot of the t statistic of the timing check, three runs per case. The eleven secret-dependent cases stay below the threshold of 4.5. The control with an early exit is near 2000.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v1.0.0/doc/images/timing-dark.png)
+![Dot plot of the t statistic of the timing check, three runs per case. The 20 secret-dependent cases stay below the threshold of 4.5. The sampling of the ML-DSA secret vectors is between 30 and 80. The control with an early exit is above 1000.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/timing-dark.png)
 
 | Operation | Classes | Result |
 | --- | --- | --- |
 | ML-KEM-1024 decapsulate | valid against tampered ciphertext | no difference found |
 | ML-KEM-1024 decryption | one fixed key against random keys | no difference found |
+| ML-KEM-1024 encryption | one fixed noise seed or message against random ones | no difference found |
 | ML-KEM and ML-DSA reduction, NTT and rounding | zero or small against random | no difference found |
+| ML-DSA-87 public key from the secret vectors | one fixed key against random keys | no difference found |
+| ML-DSA-87 signing attempt | one fixed key or mask against random ones | no difference found |
+| SHA-512 and SHAKE256 | zero against random data | no difference found |
+| PEM private key, decoding and encoding | zero against random keys | no difference found |
 | AES-256 encryption and key expansion | zero against random | no difference found |
 | GHASH multiplication | zero against random | no difference found |
 | Tag comparison | first byte wrong against last byte wrong | no difference found |
+| ML-DSA-87 sampling of the secret vectors | one fixed seed against random seeds | differs, as FIPS 204 specifies |
 | Control: comparison with early exit | same classes | flagged, as it must be |
 
-That was an ahead-of-time build with Dart 3.12 on an Apple M2 Max. Every
-case stayed under |t| = 4.5, the threshold dudect uses, in three runs in a
-row, and the control was far above it.
+That was an ahead-of-time build with Dart 3.12 on an Apple M2 Max. The 20
+cases whose classes differ only in secret data stayed under |t| = 4.5, the
+threshold dudect uses, in three runs in a row. The control was far above
+it.
+
+One case differs and is expected to. FIPS 204 samples the secret vectors of
+an ML-DSA key by rejection, so the time of key generation depends on how
+many candidates the seed made it discard: 3% to 7% between one seed and the
+average in these runs. The package follows the standard here.
+[R-14](doc/SECURITY_REVIEW.md#r-14-key-generation-time-depends-on-the-seed)
+says what that reveals as far as we can tell, and what is not confirmed.
 
 The limits of this evidence:
 
@@ -463,8 +477,11 @@ The limits of this evidence:
   not tell the classes apart.
 - ML-DSA-87 signing as a whole is not covered. Its rejection loop runs a
   different number of times for each signature by design, as FIPS 204
-  describes, and the test cannot separate that from a leak. Its building
-  blocks are covered.
+  describes, and the test cannot separate that from a leak. One accepted
+  attempt of that loop is covered from the mask to the encoded signature,
+  with a secret key and with a secret mask, and so are its building blocks.
+  A rejected attempt, which stops early, is not measured on its own.
+- LMS has no case. Verification uses public data only.
 - Whether a comparison accepted or rejected is visible in its timing: about
   8% in a tight loop of comparisons. That outcome is public, because the
   caller sees an exception or a result. It is reported by the tool so nobody

@@ -12,6 +12,13 @@
 // classes apart. The control case uses a comparison that stops at the first
 // difference, to show that the method detects a real leak.
 //
+// Some operations cannot be constant-time as a whole. Expanding the public
+// matrix and sampling the secret vectors of ML-DSA are rejection loops in
+// the standards, and whether a comparison accepts is visible to the caller
+// anyway. Those cases are measured and printed for information, and they
+// do not affect the exit code. Around them, the cases that count hold the
+// public input fixed and vary only the secret.
+//
 // Compile it ahead of time for stable numbers:
 //
 //   dart compile exe tool/timing_check.dart -o timing_check
@@ -27,10 +34,15 @@ import 'package:cnsa/cnsa.dart';
 import 'package:cnsa/src/internal/aes256.dart';
 import 'package:cnsa/src/internal/bytes.dart';
 import 'package:cnsa/src/internal/ghash.dart';
+import 'package:cnsa/src/internal/keccak.dart';
+import 'package:cnsa/src/internal/pem.dart';
+import 'package:cnsa/src/mldsa/codec.dart';
 import 'package:cnsa/src/mldsa/field.dart';
+import 'package:cnsa/src/mldsa/ml_dsa_internal.dart';
 import 'package:cnsa/src/mldsa/ntt.dart';
 import 'package:cnsa/src/mldsa/params.dart';
 import 'package:cnsa/src/mldsa/rounding.dart';
+import 'package:cnsa/src/mldsa/sampling.dart';
 import 'package:cnsa/src/mlkem/field.dart';
 import 'package:cnsa/src/mlkem/k_pke.dart';
 import 'package:cnsa/src/mlkem/ntt.dart';
@@ -57,7 +69,7 @@ final class TimingCase {
     required this.prepare,
     required this.run,
     this.isControl = false,
-    this.isPublic = false,
+    this.information,
   });
 
   final String name;
@@ -76,9 +88,12 @@ final class TimingCase {
   /// A control is expected to be flagged.
   final bool isControl;
 
-  /// The classes differ in public data only. The result is printed for
-  /// information and does not affect the exit code.
-  final bool isPublic;
+  /// Set for a case that is expected to vary for a reason that is not a
+  /// leak of this implementation, and says the reason in a few words: the
+  /// classes differ in public data, or the standard specifies a loop whose
+  /// length depends on the input. The result is printed for information and
+  /// does not affect the exit code.
+  final String? information;
 }
 
 final class TimingResult {
@@ -137,6 +152,52 @@ bool leakyEquals(Uint8List a, Uint8List b) {
     if (a[i] != b[i]) return false;
   }
   return true;
+}
+
+/// The commitment hash that the first attempt of the signing loop computes
+/// for [key], [mu] and [randomizer] (FIPS 204, algorithm 7, lines 7 to 15
+/// with the counter at zero).
+Uint8List firstAttemptCommitment(
+  DsaPrivateKey key,
+  Uint8List mu,
+  Uint8List randomizer,
+) {
+  final matrix = dsaExpandMatrix(key.rho);
+  final maskSeed = shake256([key.signingSeed, randomizer, mu], 64);
+  final yHat = [for (final y in dsaExpandMask(maskSeed, 0)) dsaNtt(y)];
+  final w1 = <DsaPolynomial>[];
+  for (var i = 0; i < dsaK; i++) {
+    final w = DsaPolynomial(dsaN);
+    for (var j = 0; j < dsaL; j++) {
+      dsaMultiplyAndAdd(w, matrix[i * dsaL + j], yHat[j]);
+    }
+    dsaInverseNtt(w);
+    for (var j = 0; j < dsaN; j++) {
+      w[j] = dsaHighBits(w[j]);
+    }
+    w1.add(w);
+  }
+  return shake256([mu, dsaEncodeW1(w1)], dsaCommitmentHashLength);
+}
+
+/// Returns a randomizer for which signing [mu] with [key] succeeds at the
+/// first attempt of the rejection loop.
+///
+/// A signature starts with its commitment hash, so the first attempt was
+/// the accepted one exactly when the signature starts with the hash that
+/// attempt computes.
+Uint8List firstAttemptRandomizer(DsaPrivateKey key, Uint8List mu) {
+  while (true) {
+    final randomizer = randomBytes(dsaSeedLength);
+    final signature = MlDsaInternal.sign(key, mu, randomizer);
+    final commitment = firstAttemptCommitment(key, mu, randomizer);
+    if (leakyEquals(
+      Uint8List.sublistView(signature, 0, dsaCommitmentHashLength),
+      commitment,
+    )) {
+      return randomizer;
+    }
+  }
 }
 
 List<TimingCase> buildCases() {
@@ -210,7 +271,7 @@ List<TimingCase> buildCases() {
         classA: 'one fixed public key',
         classB: 'random public keys',
         samples: 6000,
-        isPublic: true,
+        information: 'public data',
         prepare: (inputClass) {
           final index = 1 + random.nextInt(32);
           publicKey.setAll(
@@ -220,6 +281,79 @@ List<TimingCase> buildCases() {
         },
         run: () {
           sink ^= MlKem1024.encapsulate(publicKey).ciphertext[0];
+        },
+      ),
+    );
+  }
+
+  // K-PKE encryption under one public key. The classes differ in the two
+  // secret inputs of encapsulation: the seed the noise is sampled from, and
+  // the message. Key generation samples its secret and its noise with the
+  // same code.
+  {
+    final keys = MlKem1024.generateKeyPair();
+    final fixedSeed = randomBytes(32);
+    final fixedMessage = randomBytes(32);
+    final seed = Uint8List(32);
+    final message = Uint8List(32);
+    cases
+      ..add(
+        TimingCase(
+          'ML-KEM-1024 encryption with a secret noise seed',
+          classA: 'one fixed seed',
+          classB: 'random seeds',
+          samples: 6000,
+          prepare: (inputClass) {
+            message.setAll(0, fixedMessage);
+            for (var i = 0; i < 32; i++) {
+              final byte = random.nextInt(256);
+              seed[i] = inputClass == 0 ? fixedSeed[i] : byte;
+            }
+          },
+          run: () {
+            sink ^= KPke.encrypt(keys.encapsulationKey, message, seed)[0];
+          },
+        ),
+      )
+      ..add(
+        TimingCase(
+          'ML-KEM-1024 encryption of a secret message',
+          classA: 'all-zero message',
+          classB: 'random messages',
+          samples: 6000,
+          prepare: (inputClass) {
+            seed.setAll(0, fixedSeed);
+            for (var i = 0; i < 32; i++) {
+              final byte = random.nextInt(256);
+              message[i] = inputClass == 0 ? 0 : byte;
+            }
+          },
+          run: () {
+            sink ^= KPke.encrypt(keys.encapsulationKey, message, seed)[0];
+          },
+        ),
+      );
+
+    // Key generation as a whole expands the public matrix by rejection
+    // sampling from a value derived from the seed, so its time depends on
+    // the seed. FIPS 203 specifies it that way.
+    final fixedKeySeed = randomBytes(64);
+    final keySeed = Uint8List(64);
+    cases.add(
+      TimingCase(
+        'ML-KEM-1024 key generation (public matrix)',
+        classA: 'one fixed seed',
+        classB: 'random seeds',
+        samples: 6000,
+        information: 'rejection sampling of the public matrix',
+        prepare: (inputClass) {
+          for (var i = 0; i < 64; i++) {
+            final byte = random.nextInt(256);
+            keySeed[i] = inputClass == 0 ? fixedKeySeed[i] : byte;
+          }
+        },
+        run: () {
+          sink ^= MlKem1024.keyPairFromSeed(keySeed).encapsulationKey[0];
         },
       ),
     );
@@ -357,6 +491,229 @@ List<TimingCase> buildCases() {
     );
   }
 
+  // ML-DSA-87 with the public matrix fixed. Every private key below has the
+  // same matrix seed, so the rejection sampling of the matrix costs the
+  // same in both classes and only the secret parts differ. The keys are
+  // real ones with that seed overwritten. They no longer match their public
+  // keys, which the code under test does not depend on.
+  {
+    final matrixSeed = randomBytes(dsaSeedLength);
+    final privateKeys = [
+      for (var i = 0; i < 33; i++)
+        Uint8List.fromList(MlDsa87.generateKeyPair().privateKey)
+          ..setAll(0, matrixSeed),
+    ];
+    final privateKey = Uint8List(dsaPrivateKeyLength);
+    cases.add(
+      TimingCase(
+        'ML-DSA-87 public key from the secret vectors',
+        classA: 'one fixed key',
+        classB: 'random keys',
+        samples: 4000,
+        prepare: (inputClass) {
+          final index = 1 + random.nextInt(32);
+          privateKey.setAll(0, privateKeys[inputClass == 0 ? 0 : index]);
+        },
+        run: () {
+          final key = DsaPrivateKey.tryDecode(privateKey)!;
+          sink ^= MlDsaInternal.publicKeyOf(key) == null ? 1 : 2;
+        },
+      ),
+    );
+
+    // One attempt of the signing loop. Each key comes with a randomizer for
+    // which the first attempt is accepted, so every timed call runs the
+    // loop exactly once, from the mask to the encoded signature.
+    final mu = randomBytes(dsaDigestLength);
+    final keyRandomizers = [
+      for (final key in privateKeys)
+        firstAttemptRandomizer(DsaPrivateKey.tryDecode(key)!, mu),
+    ];
+    final randomizer = Uint8List(dsaSeedLength);
+    final representative = Uint8List(dsaDigestLength);
+    cases.add(
+      TimingCase(
+        'ML-DSA-87 signing attempt, secret key',
+        classA: 'one fixed key',
+        classB: 'random keys',
+        samples: 6000,
+        prepare: (inputClass) {
+          final index = 1 + random.nextInt(32);
+          final chosen = inputClass == 0 ? 0 : index;
+          privateKey.setAll(0, privateKeys[chosen]);
+          randomizer.setAll(0, keyRandomizers[chosen]);
+          representative.setAll(0, mu);
+        },
+        run: () {
+          final key = DsaPrivateKey.tryDecode(privateKey)!;
+          sink ^= MlDsaInternal.sign(key, representative, randomizer)[0];
+        },
+      ),
+    );
+
+    // The same attempt under one key. The classes differ in the message
+    // and the randomizer, and through them in the secret mask.
+    final fixedKey = DsaPrivateKey.tryDecode(privateKeys[0])!;
+    final messages = [
+      for (var i = 0; i < 33; i++) randomBytes(dsaDigestLength),
+    ];
+    final messageRandomizers = [
+      for (final message in messages) firstAttemptRandomizer(fixedKey, message),
+    ];
+    cases.add(
+      TimingCase(
+        'ML-DSA-87 signing attempt, secret mask',
+        classA: 'one fixed message and randomizer',
+        classB: 'random messages and randomizers',
+        samples: 6000,
+        prepare: (inputClass) {
+          final index = 1 + random.nextInt(32);
+          final chosen = inputClass == 0 ? 0 : index;
+          representative.setAll(0, messages[chosen]);
+          randomizer.setAll(0, messageRandomizers[chosen]);
+        },
+        run: () {
+          sink ^= MlDsaInternal.sign(fixedKey, representative, randomizer)[0];
+        },
+      ),
+    );
+
+    // Key generation as a whole samples the public matrix and the secret
+    // vectors by rejection, so its time depends on the seed. FIPS 204
+    // specifies both loops (algorithms 30 and 31).
+    final fixedKeySeed = randomBytes(dsaSeedLength);
+    final keySeed = Uint8List(dsaSeedLength);
+    void prepareSeed(int inputClass) {
+      for (var i = 0; i < dsaSeedLength; i++) {
+        final byte = random.nextInt(256);
+        keySeed[i] = inputClass == 0 ? fixedKeySeed[i] : byte;
+      }
+    }
+
+    cases
+      ..add(
+        TimingCase(
+          'ML-DSA-87 sampling of the secret vectors (rejection loop)',
+          classA: 'one fixed seed',
+          classB: 'random seeds',
+          samples: 20000,
+          information: 'rejection sampling specified by FIPS 204',
+          prepare: prepareSeed,
+          run: () {
+            final (s1, _) = dsaExpandSecrets(keySeed);
+            sink ^= s1[0][0];
+          },
+        ),
+      )
+      ..add(
+        TimingCase(
+          'ML-DSA-87 key generation (rejection loops)',
+          classA: 'one fixed seed',
+          classB: 'random seeds',
+          samples: 3000,
+          information: 'rejection sampling specified by FIPS 204',
+          prepare: prepareSeed,
+          run: () {
+            sink ^= MlDsa87.keyPairFromSeed(keySeed).publicKey[0];
+          },
+        ),
+      );
+  }
+
+  // Hashing of secret data: seeds, keys and messages all pass through these
+  // functions.
+  {
+    final data = Uint8List(1024);
+    void prepareData(int inputClass) {
+      for (var i = 0; i < data.length; i++) {
+        final byte = random.nextInt(256);
+        data[i] = inputClass == 0 ? 0 : byte;
+      }
+    }
+
+    cases
+      ..add(
+        TimingCase(
+          'SHA-512 hashing',
+          classA: 'all-zero data',
+          classB: 'random data',
+          samples: 20000,
+          prepare: prepareData,
+          run: () {
+            for (var round = 0; round < 4; round++) {
+              sink ^= Sha512.hash(data)[0];
+            }
+          },
+        ),
+      )
+      ..add(
+        TimingCase(
+          'SHAKE256 hashing',
+          classA: 'all-zero data',
+          classB: 'random data',
+          samples: 20000,
+          prepare: prepareData,
+          run: () {
+            for (var round = 0; round < 4; round++) {
+              sink ^= shake256([data], 64)[0];
+            }
+          },
+        ),
+      );
+  }
+
+  // PEM text of a private key. The text is rebuilt before every measurement
+  // so that both classes read a string that was just allocated.
+  {
+    const label = 'PRIVATE KEY';
+    final zeroText = pemEncode(label, Uint8List(dsaPrivateKeyLength)).codeUnits;
+    final randomTexts = [
+      for (var i = 0; i < 32; i++)
+        pemEncode(label, randomBytes(dsaPrivateKeyLength)).codeUnits,
+    ];
+    var text = '';
+    final key = Uint8List(dsaPrivateKeyLength);
+    cases
+      ..add(
+        TimingCase(
+          'PEM decoding of a private key',
+          classA: 'all-zero key',
+          classB: 'random keys',
+          samples: 20000,
+          prepare: (inputClass) {
+            final index = random.nextInt(32);
+            text = String.fromCharCodes(
+              inputClass == 0 ? zeroText : randomTexts[index],
+            );
+          },
+          run: () {
+            for (var round = 0; round < 4; round++) {
+              sink ^= pemDecode(label, text)[1];
+            }
+          },
+        ),
+      )
+      ..add(
+        TimingCase(
+          'PEM encoding of a private key',
+          classA: 'all-zero key',
+          classB: 'random keys',
+          samples: 20000,
+          prepare: (inputClass) {
+            for (var i = 0; i < key.length; i++) {
+              final byte = random.nextInt(256);
+              key[i] = inputClass == 0 ? 0 : byte;
+            }
+          },
+          run: () {
+            for (var round = 0; round < 4; round++) {
+              sink ^= pemEncode(label, key).codeUnitAt(40);
+            }
+          },
+        ),
+      );
+  }
+
   // AES-256: data and key.
   {
     final cipher = Aes256(randomBytes(32));
@@ -480,7 +837,7 @@ List<TimingCase> buildCases() {
           classB: 'first byte differs',
           samples: 20000,
           prepare: prepareOutcome,
-          isPublic: true,
+          information: 'public data',
           run: compare,
         ),
       )
@@ -516,7 +873,8 @@ void main() {
   for (final timingCase in buildCases()) {
     final result = measure(timingCase);
     final flagged = result.t.abs() >= threshold;
-    if (!timingCase.isPublic && flagged != timingCase.isControl) failed = true;
+    final information = timingCase.information;
+    if (information == null && flagged != timingCase.isControl) failed = true;
     final difference =
         100 *
         (result.meanA - result.meanB) /
@@ -524,8 +882,8 @@ void main() {
     final String verdict;
     if (timingCase.isControl) {
       verdict = flagged ? 'flagged, as expected' : 'NOT FLAGGED';
-    } else if (timingCase.isPublic) {
-      verdict = flagged ? 'varies, public data' : 'ok';
+    } else if (information != null) {
+      verdict = flagged ? 'varies, $information' : 'ok';
     } else {
       verdict = flagged ? 'FLAGGED' : 'ok';
     }
@@ -542,7 +900,7 @@ void main() {
     ..writeln()
     ..writeln(
       'ML-DSA-87 signing as a whole is not checked: the number of attempts '
-      'of its rejection loop varies by design.',
+      'of its rejection loop varies by design. One attempt is.',
     )
     ..writeln('sink: $sink');
   exitCode = failed ? 1 : 0;

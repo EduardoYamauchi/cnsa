@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-03, for version 1.0.0.
+Last updated: 2026-12-03, for version 1.0.0 and the changes made after it.
 
 ## What was checked
 
@@ -24,7 +24,7 @@ Last updated: 2026-12-03, for version 1.0.0.
 | Tampering | Every single-byte change to an AES-GCM message, sampled changes to ML-DSA signatures and ML-KEM ciphertexts | Rejected or implicitly rejected |
 | Fuzzing | About 40,000 damaged inputs per run on three platforms, and runs of 1.5 and 1.6 million: DER, PEM, Base64, key files, raw keys, ciphertexts, signatures, LMS keys | No defect found. See [Fuzzing](#fuzzing) |
 | Division-free arithmetic | Compared with `%` and `~/` on every input of the ML-KEM reduction, around every multiple of q for the ML-DSA reduction, and on every residue for the ML-DSA rounding functions. A test scans the lattice code for both operators | All pass |
-| Timing | A statistical test in the style of dudect on 11 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found. See [Timing measurement](#timing-measurement) |
+| Timing | A statistical test in the style of dudect on 20 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found. Key generation varies with the seed by design, see R-14 and [Timing measurement](#timing-measurement) |
 | Line coverage | `lib/` | 99.8% |
 
 Wycheproof found no defect in the library. Two of its groups made our test
@@ -106,6 +106,7 @@ it applies.
 | R-11 | Private key files are not encrypted | Medium | Accepted, documented |
 | R-12 | Misuse of LMS outside this package | Medium | Mitigated by scope |
 | R-13 | Not tested on physical phones | Low | Open |
+| R-14 | Key generation time depends on the seed | Low | Open, follows the standards |
 
 ### R-01 Division by q on secret values
 
@@ -186,39 +187,77 @@ slowest 5% of the measurements are dropped, and Welch's t-test compares the
 means. A case is flagged at |t| of 4.5 or more.
 
 Results of three consecutive runs on 2026-12-03, ahead-of-time build, Dart
-3.12.0, Apple M2 Max, macOS 27.2.1. The column shows the largest |t| of the
-three runs.
+3.12.0, Apple M2 Max, macOS 27.2.1, with the tool as it is after 1.0.0. The
+column shows the largest |t| of the three runs.
 
 | Case | Classes | Largest \|t\| | Verdict |
 | --- | --- | --- | --- |
-| ML-KEM-1024 decapsulate | valid ciphertext against tampered ciphertext | 0.81 | No difference found |
-| ML-KEM-1024 decryption with the secret key | one fixed key against random keys | 1.59 | No difference found |
-| ML-KEM-1024 encapsulate | one fixed public key against random public keys | 10.65 | Public data, for information |
-| ML-KEM reduction modulo q | all zero against random | 1.25 | No difference found |
-| ML-KEM forward NTT | small coefficients against uniform coefficients | 1.54 | No difference found |
-| ML-DSA reduction modulo q | all zero against random products | 1.27 | No difference found |
-| ML-DSA high and low bits | all zero against random residues | 0.86 | No difference found |
-| ML-DSA forward NTT | small coefficients against uniform coefficients | 0.99 | No difference found |
-| AES-256 encryption | all-zero blocks against random blocks | 1.27 | No difference found |
-| AES-256 key expansion | all-zero key against random keys | 2.79 | No difference found |
-| GHASH multiplication | all-zero block against random blocks | 2.10 | No difference found |
-| Constant-time comparison | first byte differs against last byte differs | 1.50 | No difference found |
-| Constant-time comparison, accepted or rejected | equal against first byte differs | 92.04 | Public data, for information |
-| Control: comparison with early exit | first byte differs against last byte differs | 2114.22 | Flagged, as it must be |
+| ML-KEM-1024 decapsulate | valid ciphertext against tampered ciphertext | 1.49 | No difference found |
+| ML-KEM-1024 decryption with the secret key | one fixed key against random keys | 1.69 | No difference found |
+| ML-KEM-1024 encapsulate | one fixed public key against random public keys | 22.44 | Public data, for information |
+| ML-KEM-1024 encryption with a secret noise seed | one fixed seed against random seeds | 0.82 | No difference found |
+| ML-KEM-1024 encryption of a secret message | all-zero message against random messages | 2.48 | No difference found |
+| ML-KEM-1024 key generation | one fixed seed against random seeds | 1.37 | Public data, for information |
+| ML-KEM reduction modulo q | all zero against random | 1.33 | No difference found |
+| ML-KEM forward NTT | small coefficients against uniform coefficients | 3.02 | No difference found |
+| ML-DSA reduction modulo q | all zero against random products | 0.61 | No difference found |
+| ML-DSA high and low bits | all zero against random residues | 2.61 | No difference found |
+| ML-DSA forward NTT | small coefficients against uniform coefficients | 1.60 | No difference found |
+| ML-DSA-87 public key from the secret vectors | one fixed key against random keys | 0.73 | No difference found |
+| ML-DSA-87 signing attempt, secret key | one fixed key against random keys | 1.41 | No difference found |
+| ML-DSA-87 signing attempt, secret mask | one fixed message and randomizer against random messages and randomizers | 0.86 | No difference found |
+| ML-DSA-87 sampling of the secret vectors | one fixed seed against random seeds | 72.60 | Rejection loop of the standard, for information |
+| ML-DSA-87 key generation | one fixed seed against random seeds | 12.54 | Rejection loop of the standard, for information |
+| SHA-512 hashing | all-zero data against random data | 0.93 | No difference found |
+| SHAKE256 hashing | all-zero data against random data | 0.81 | No difference found |
+| PEM decoding of a private key | all-zero key against random keys | 0.54 | No difference found |
+| PEM encoding of a private key | all-zero key against random keys | 1.04 | No difference found |
+| AES-256 encryption | all-zero blocks against random blocks | 0.88 | No difference found |
+| AES-256 key expansion | all-zero key against random keys | 3.12 | No difference found |
+| GHASH multiplication | all-zero block against random blocks | 0.79 | No difference found |
+| Constant-time comparison | first byte differs against last byte differs | 2.39 | No difference found |
+| Constant-time comparison, accepted or rejected | equal against first byte differs | 9.63 | Public data, for information |
+| Control: comparison with early exit | first byte differs against last byte differs | 5062.54 | Flagged, as it must be |
+
+The 20 cases that count hold the public input fixed and vary only the
+secret. All of them stayed below 4.5 in the three runs. The tool of 0.2.0
+and 1.0.0 had 11 of them. The nine new ones are the two encryption cases
+of ML-KEM, the public key and the two signing attempts of ML-DSA, the two
+hash functions and the two directions of PEM.
+
+How the new cases isolate the secret:
+
+- The ML-KEM encryption cases keep one public key and change the seed of
+  the noise or the message. Key generation samples its secret and its
+  noise with the same code.
+- The ML-DSA cases use private keys that share one matrix seed, so the
+  matrix costs the same in both classes. They are real keys with that seed
+  overwritten. They no longer match their public keys, which the measured
+  code does not depend on.
+- A signing attempt is one pass of the rejection loop, from the mask to the
+  encoded signature. Every timed call uses a randomizer for which the first
+  attempt is accepted, found beforehand, so the loop runs exactly once.
 
 What this does not show:
 
 - The table is one processor, one operating system and one compiler. CI
   runs the same check on a shared Linux x64 runner as an informational job.
-  Its first run, with Dart 3.14.2, flagged the control and none of the 11
-  secret-dependent cases. A shared runner is noisy and that is a single
-  run, so it supports the table without replacing a careful measurement.
+  Its first run, with Dart 3.14.2 and the tool of 0.2.0, flagged the control
+  and none of the 11 secret-dependent cases it had then. A shared runner is
+  noisy and that is a single run, so it supports the table without
+  replacing a careful measurement.
   No run under the JIT, in a browser or on a phone.
 - ML-DSA-87 signing as a whole. The rejection loop of FIPS 204 runs a
   different number of times for each signature by design, and this method
-  cannot separate that from a leak. The reduction, the NTT and the rounding
-  functions it is built from are covered.
-- Key generation, SHA-2, SHA-3 and the key codecs have no case yet.
+  cannot separate that from a leak. One attempt of the loop is covered, and
+  so are the reduction, the NTT and the rounding functions it is built
+  from. A rejected attempt, which stops early, is not measured on its own.
+- Key generation as a whole. Both standards expand the public matrix by
+  rejection sampling, and FIPS 204 also samples the secret vectors that
+  way, so the time depends on the seed by design. See R-14. The parts that
+  handle the secret after sampling are covered.
+- The DER reader and SHA-384 have no case. SHA-384 runs the code of SHA-512
+  with other constants.
 - Power and electromagnetic side channels are out of scope.
 
 One observation is worth recording. The outcome of a comparison, accepted
@@ -233,7 +272,10 @@ comparison function had not changed. We believe the compiler arranged the
 code around the call differently, but we have no evidence for that and the
 cause is not identified. The case now compares two rejected tags that differ
 in the position of the wrong byte, which is the property a forgery attack
-needs, and reports the public outcome separately.
+needs, and reports the public outcome separately. In the three runs of the
+table above, with nine more cases compiled into the tool, the same public
+outcome measured |t| of 2.5, 6.1 and 9.6: one more sign that this effect
+depends on the build and not on the comparison function.
 
 ### R-04 Key material cannot be erased from memory
 
@@ -304,6 +346,42 @@ The Flutter self-test passes on an iOS simulator and an Android emulator, in
 debug builds. A simulator runs the same Dart code as a phone but not on the
 same processor, and a debug build is not compiled like a release build. A
 release build on physical iOS and Android hardware has not been run.
+
+### R-14 Key generation time depends on the seed
+
+FIPS 203 and FIPS 204 expand the public matrix by rejection sampling: they
+draw candidates from a hash stream and keep those below the modulus. The
+matrix is public, so its timing reveals nothing that the public key does
+not. This shows in the measurement of encapsulation.
+
+FIPS 204 also samples the secret vectors `s1` and `s2` by rejection
+(algorithm 31). A half byte with the value 15 is discarded, and a
+polynomial that runs out of candidates asks the hash for another block.
+The time therefore depends on how many candidates were discarded, which is
+a property of the secret seed. The timing check sees it clearly: |t| of 33
+to 73 for the sampling alone, a difference of 3% to 7% between one seed
+and the average, and |t| up to 12.5 for key generation as a whole.
+
+This package follows the standard here, because the keys must be the ones
+the standard defines for a seed.
+
+What the time reveals is a count of discarded candidates. The coefficients
+that were kept come from the other half bytes of the stream. Our reasoning
+is that the count says nothing about their values, since the half bytes of
+a hash stream are independent of each other. That is an argument of ours
+and not a published result. We looked for a source that evaluates this
+timing for ML-DSA key generation and did not find one, which does not mean
+none exists.
+
+A possible hardening, not implemented: always read two blocks per
+polynomial and process every half byte without branching. The output would
+be the same. The time would no longer depend on the count, except for a
+seed that needs a third block, which two blocks of 544 candidates for 256
+coefficients make very unlikely. It would replace a simple loop with one
+that is harder to review. Whether to do it is not decided.
+
+Key generation runs once per key, so an attacker gets one measurement per
+key and not one per message.
 
 ## Reporting
 

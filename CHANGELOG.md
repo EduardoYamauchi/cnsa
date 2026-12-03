@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+Security:
+
+- `tool/timing_check.dart` now measures 20 secret-dependent operations, up
+  from 11. New: ML-KEM encryption with a secret noise seed and a secret
+  message, the ML-DSA public key computed from the secret vectors, one
+  ML-DSA signing attempt with a secret key and with a secret mask, SHA-512,
+  SHAKE256, and PEM decoding and encoding of a private key. Three runs
+  found no difference in any of them.
+- The same tool shows that ML-DSA key generation takes a time that depends
+  on the seed, 3% to 7% in the sampling of the secret vectors. FIPS 204
+  specifies that sampling as a rejection loop and the package follows it.
+  Recorded as risk R-14 of the
+  [risk register](doc/SECURITY_REVIEW.md), with what is and is not known
+  about it. Nothing changed in the library code.
+
 ## 1.0.0
 
 The public API is stable from this version on. `doc/public_api.txt` lists it,

@@ -1,4 +1,4 @@
-"""Renders the reference charts for cnsa 0.2.0 as HTML with inline SVG.
+"""Renders the reference charts of the README as HTML with inline SVG.
 
 Every number is typed here once and drawn deterministically, so the PNG
 files can be given to an image model as a reference whose values must not
@@ -44,10 +44,14 @@ THEMES = {
 SANS = "Inter, 'SF Pro Text', -apple-system, 'Helvetica Neue', Arial, sans-serif"
 MONO = "'JetBrains Mono', 'SF Mono', Menlo, monospace"
 
-METHOD = (
-    "Apple M2 Max · macOS 27.2.1 · Dart 3.12.0, compiled ahead of time · "
-    "2026-12-03 · cnsa 0.2.0"
-)
+MACHINE = "Apple M2 Max · macOS 27.2.1 · Dart 3.12.0, compiled ahead of time · 2026-12-03"
+
+# The speed and size charts hold the numbers of this release. The timing and
+# evidence charts were redrawn for the code on main after it. A release
+# sets both to its own version.
+RELEASE = "cnsa 0.2.0"
+CURRENT = "cnsa main after 1.0.0"
+METHOD = f"{MACHINE} · {RELEASE}"
 SOURCE = "github.com/EduardoYamauchi/cnsa"
 
 
@@ -60,11 +64,11 @@ def text(x, y, content, size=15, fill="text", weight=400, anchor="start", mono=F
     )
 
 
-def frame(title, subtitle, body, footer_left, footer_right=SOURCE):
+def frame(title, subtitle, body, footer_left, footer_right=SOURCE, version=RELEASE):
     parts = [
         text(LEFT, 84, title, 34, weight=700),
         text(LEFT, 120, subtitle, 18, fill="muted"),
-        text(RIGHT, 84, "cnsa 0.2.0", 16, fill="muted", anchor="end", mono=True),
+        text(RIGHT, 84, version, 16, fill="muted", anchor="end", mono=True),
         body,
         f'<line x1="{LEFT}" y1="846" x2="{RIGHT}" y2="846" stroke="var(--grid)" stroke-width="1"/>',
         text(LEFT, 874, footer_left, 13.5, fill="muted"),
@@ -257,26 +261,28 @@ def sizes():
 
 
 # --------------------------------------------------------------------------
-# 3. Timing check. |t| of three runs per case.
+# 3. Timing check. |t| of three runs per case. A row that groups several
+# cases lists the three runs of each one after the other.
 
 TIMING = [
-    ("ML-KEM-1024 decapsulate", "valid against tampered ciphertext", "secret", [0.05, 0.40, 0.81]),
-    ("ML-KEM-1024 decryption", "one fixed key against random keys", "secret", [1.59, 0.33, 0.68]),
-    ("ML-KEM reduction modulo q", "zero against random", "secret", [0.67, 0.53, 1.25]),
-    ("ML-KEM forward NTT", "small against uniform coefficients", "secret", [1.54, 0.51, 0.56]),
-    ("ML-DSA reduction modulo q", "zero against random products", "secret", [1.27, 0.01, 0.30]),
-    ("ML-DSA high and low bits", "zero against random residues", "secret", [0.44, 0.81, 0.86]),
-    ("ML-DSA forward NTT", "small against uniform coefficients", "secret", [0.69, 0.99, 0.42]),
-    ("AES-256 encryption", "zero against random blocks", "secret", [1.27, 0.00, 0.56]),
-    ("AES-256 key expansion", "zero against random keys", "secret", [2.79, 1.16, 0.97]),
-    ("GHASH multiplication", "zero against random blocks", "secret", [1.37, 2.10, 0.42]),
-    ("Tag comparison", "first byte wrong against last byte wrong", "secret", [1.50, 0.06, 1.01]),
-    ("Control: comparison with early exit", "same classes as the row above", "control", [1782.93, 2114.22, 1968.25]),
+    ("ML-KEM-1024 decapsulate", "valid against tampered ciphertext", "secret", [1.49, 0.75, 0.58]),
+    ("ML-KEM-1024 decryption", "one fixed key against random keys", "secret", [1.56, 1.69, 0.28]),
+    ("ML-KEM-1024 encryption", "secret noise seed and secret message, fixed against random", "secret", [0.47, 0.71, 0.82, 0.74, 2.48, 0.22]),
+    ("ML-KEM and ML-DSA arithmetic", "reduction, NTT and rounding, zero or small against random", "secret", [0.47, 0.98, 1.33, 0.15, 1.42, 3.02, 0.51, 0.60, 0.61, 1.19, 0.04, 2.61, 0.50, 1.60, 1.20]),
+    ("ML-DSA-87 public key from the secrets", "one fixed key against random keys", "secret", [0.73, 0.31, 0.53]),
+    ("ML-DSA-87 signing attempt", "secret key and secret mask, fixed against random", "secret", [1.41, 1.18, 0.19, 0.86, 0.05, 0.19]),
+    ("SHA-512 and SHAKE256", "zero against random data", "secret", [0.93, 0.27, 0.13, 0.81, 0.26, 0.04]),
+    ("PEM private key", "decoding and encoding, zero against random keys", "secret", [0.35, 0.54, 0.10, 1.04, 0.01, 0.90]),
+    ("AES-256 encryption and key expansion", "zero against random", "secret", [0.28, 0.88, 0.62, 0.46, 2.12, 3.12]),
+    ("GHASH multiplication", "zero against random blocks", "secret", [0.79, 0.24, 0.51]),
+    ("Tag comparison", "first byte wrong against last byte wrong", "secret", [0.17, 0.17, 2.39]),
+    ("ML-DSA-87 sampling of the secret vectors", "one fixed seed against random seeds", "design", [32.71, 72.60, 40.40]),
+    ("Control: comparison with early exit", "same classes as tag comparison", "control", [1500.28, 3455.04, 5062.54]),
 ]
 
 
 def timing():
-    top, row_h = 196, 46
+    top, row_h = 196, 44
     bottom = top + len(TIMING) * row_h
     scale, axis = log_axis(
         520, 1150, 0.01, 10000, [0.01, 0.1, 1, 10, 100, 1000, 10000],
@@ -300,30 +306,32 @@ def timing():
         cy = y + row_h / 2
         out.append(text(LEFT, cy - 2, name, 15.5, weight=650))
         out.append(text(LEFT, cy + 16, classes, 13, fill="muted"))
-        color = "s1" if kind == "secret" else "s2"
+        color = {"secret": "s1", "control": "s2", "design": "s3"}[kind]
         for value in values:
             out.append(
                 f'<circle cx="{scale(max(value, 0.01)):.1f}" cy="{cy}" r="6.5" fill="var(--{color})" '
                 f'fill-opacity="0.8" stroke="var(--surface)" stroke-width="1.5"/>'
             )
         worst = max(values)
-        verdict = (
-            f"max |t| {worst:.2f} · no difference found"
-            if kind == "secret"
-            else f"max |t| {worst:,.0f} · flagged, as it must be"
-        )
+        verdict = {
+            "secret": f"max |t| {worst:.2f} · no difference found",
+            "design": f"max |t| {worst:.1f} · varies, as FIPS 204 specifies",
+            "control": f"max |t| {worst:,.0f} · flagged, as it must be",
+        }[kind]
         out.append(text(1180, cy + 5, verdict, 14, weight=600 if kind == "control" else 400))
         y += row_h
     key, _ = legend([
         ("s1", "classes differ only in secret data"),
+        ("s3", "rejection loop of the standard"),
         ("s2", "control with a real leak"),
     ])
-    note = text(RIGHT, 160, "each dot is one run · |t| of Welch's t-test · log scale", 14, fill="muted", anchor="end")
+    note = text(RIGHT, 160, "each dot is one run of one case · |t| of Welch's t-test · log scale", 14, fill="muted", anchor="end")
     return frame(
         "Does the running time depend on a secret?",
-        "A statistical timing test in the style of dudect. Three runs per case. The control proves the test can see a leak.",
+        "A statistical timing test in the style of dudect. Three runs of 20 secret-dependent cases, one loop the standard makes variable, one control.",
         "\n".join([key, note] + out),
-        METHOD + " · tool/timing_check.dart · one processor, one compiler: evidence, not proof",
+        f"{MACHINE} · {CURRENT} · tool/timing_check.dart · one processor, one compiler: evidence, not proof",
+        version=CURRENT,
     )
 
 
@@ -339,11 +347,12 @@ TILES = [
 
 CHECKED = [
     "OpenSSL 3.6 interoperability in both directions, key files included",
-    "Timing measured on 11 secret-dependent operations",
+    "Timing measured on 20 secret-dependent operations",
+    "Decoders fuzzed with 40,000 damaged inputs on every commit",
     "Same bytes on Dart VM, JavaScript, WebAssembly, iOS simulator, Android emulator",
     "No division and no table index on secrets, enforced by tests",
     "Releases published from CI with OIDC and a manual approval",
-    "Public risk register, 13 risks tracked",
+    "Public risk register, 14 risks tracked",
 ]
 
 NOT_YET = [
@@ -396,7 +405,8 @@ def evidence():
         "What is verified, and what is not",
         "A pure Dart implementation of CNSA 2.0: ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384, SHA-512, LMS verification.",
         "\n".join(out),
-        "cnsa 0.2.0 · 2026-12-03 · evidence links in the README · not audited, not FIPS 140-3 validated",
+        f"{CURRENT} · 2026-12-03 · evidence links in the README · not audited, not FIPS 140-3 validated",
+        version=CURRENT,
     )
 
 
