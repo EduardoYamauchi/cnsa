@@ -9,8 +9,20 @@ permissions:
   contents: read
 
 jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          # The formatter's output changes between SDK releases, so the check
+          # is pinned to one version. Format with this version before pushing.
+          sdk: '3.12.0'
+      - run: dart format --output=none --set-exit-if-changed .
+
   analyze:
-    name: Format, analyze and docs
+    name: Analyze and docs
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -18,7 +30,6 @@ jobs:
         with:
           sdk: stable
       - run: dart pub get
-      - run: dart format --output=none --set-exit-if-changed .
       - run: dart analyze --fatal-infos
       - run: dart doc --dry-run
       - run: dart pub publish --dry-run

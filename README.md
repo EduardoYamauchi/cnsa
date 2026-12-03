@@ -316,6 +316,9 @@ dart analyze --fatal-infos
 dart test
 ```
 
+CI checks formatting with Dart 3.12.0, because the formatter's output changes
+between SDK releases.
+
 ## License
 
 [Apache License 2.0](LICENSE).
