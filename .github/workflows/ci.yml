@@ -20,7 +20,13 @@ jobs:
           # is pinned to one version: the stable release pub.dev scored the
           # package with at the time. Format with this version before pushing.
           sdk: '3.14.2'
-      - run: dart format --output=none --set-exit-if-changed .
+      # The formatter takes the language version from the resolved package,
+      # so resolve it first, as pub.dev does. Without this step it falls
+      # back to the newest style and reports files that are fine.
+      - run: dart pub get
+      - run: >-
+          dart format --output=none --set-exit-if-changed
+          lib bin example benchmark/benchmark.dart test tool/*.dart
 
   analyze:
     name: Analyze and docs

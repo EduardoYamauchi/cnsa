@@ -18,7 +18,8 @@ why.
 ## Before opening a pull request
 
 ```sh
-dart format .
+dart pub get
+dart format lib bin example benchmark/benchmark.dart test tool/*.dart
 dart analyze --fatal-infos
 dart test
 dart test -p chrome
@@ -28,7 +29,9 @@ dart run cnsa:audit lib bin example benchmark tool pubspec.yaml
 
 CI checks formatting with Dart 3.14.2, because the formatter's output
 changes between SDK releases and pub.dev scores the package with the latest
-stable one. An older SDK lays out a few test files differently.
+stable one. An older SDK lays out a few test files differently. Run
+`dart pub get` before formatting: the formatter reads the language version
+of the package from the resolved configuration.
 
 A change to `lib/` also needs:
 
