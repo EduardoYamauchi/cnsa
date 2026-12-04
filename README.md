@@ -359,6 +359,7 @@ cnsa_audit lib
 | `[paths]` | Files or directories to check. Default: the current directory |
 | `--format=json` | Machine-readable output. Its first field, `schemaVersion`, changes when a field is removed or changes meaning |
 | `--fail-on=error` | Only broken algorithms fail the run. Also `note`, `warning` (default) and `never` |
+| `--inventory` | Add the list of public-key algorithms in use, see [below](#inventory-for-a-post-quantum-migration). In JSON it is the field `inventory` |
 | `--list-rules` | Print every rule |
 
 Broken algorithms (MD5, SHA-1, DES, RC4) are errors. Everything else outside
@@ -381,6 +382,137 @@ finding is a place to review, not proof of a problem. A clean report does not
 prove compliance either: it cannot see algorithms chosen at runtime, native
 code, `dev_dependencies`, the packages your dependencies bring in, or what
 your server negotiates over TLS.
+
+### Inventory for a post-quantum migration
+
+A migration starts with a list of the public-key cryptography in use.
+`--inventory` adds that list to the report: every public-key algorithm the
+files name, grouped by what it is used for, with the number of places and
+each place.
+
+```sh
+dart run cnsa:audit --inventory lib pubspec.yaml
+```
+
+```text
+Inventory of public-key algorithms
+
+Key establishment
+  ML-KEM-1024  2 places  part of CNSA 2.0
+    lib/session.dart:12:17  MlKem1024
+    lib/session.dart:40:21  MlKem1024
+  X25519  1 place  outside CNSA 2.0 (curve25519, other-curve)
+    lib/legacy/handshake.dart:8:19  X25519
+
+Signatures
+  Ed25519  2 places  outside CNSA 2.0 (curve25519, dependency-outside-suite, eddsa)
+    lib/legacy/token.dart:31:17  Ed25519
+    pubspec.yaml:14:3  ed25519_edwards
+
+Use not visible in the name
+  P-256  1 place  outside CNSA 2.0 (elliptic-curve, other-curve)
+    lib/legacy/tls.dart:5:23  secp256r1
+  RSA-2048  1 place  outside CNSA 2.0 (rsa, rsa-short-key)
+    lib/legacy/keys.dart:22:58  2048
+```
+
+The inventory comes after the findings and before the summary line. The
+names in brackets are the rules that reported the places. RSA, a bare curve
+name and a pairing-friendly curve serve more than one purpose, so they sit
+in the third group. The algorithms of CNSA 2.0 are listed too. They are not
+findings and do not change the exit code.
+
+With `--format=json` the list is the field `inventory`, after `findings`.
+The field is there only with `--inventory`, so the report without the option
+has the fields it had in 1.0.0, and `schemaVersion` is still 1.
+
+| Field | Content |
+| --- | --- |
+| `algorithm` | The name, with the curve or the key size when the source shows one: `P-256`, `RSA-2048`, `Diffie-Hellman 2048-bit` |
+| `use` | `key-establishment`, `signature` or `unspecified` |
+| `inCnsa2` | `true` for ML-KEM-1024, ML-DSA-87, LMS and XMSS |
+| `rules` | The identifiers of the rules that reported the places, sorted. Empty when no rule reports the algorithm |
+| `count` | The number of places |
+| `locations` | For each place: `file`, `line`, `column` and `match`, the text that named the algorithm |
+
+Six rules tell the classical algorithms apart. All six are warnings.
+
+| Rule | Reports | Examples |
+| --- | --- | --- |
+| `other-curve` | A named elliptic curve other than P-384 and P-521 | `secp256r1`, `P-256`, `secp256k1`, `P-224`, `brainpoolP256r1`, `X25519` |
+| `eddsa` | EdDSA | `EdDSA`, `Ed25519`, `Ed448` |
+| `dsa` | DSA of FIPS 186 | `DSA`, `SHA256withDSA`, `ssh-dss` |
+| `dh-short-group` | A named Diffie-Hellman group below 3072 bits | `modp1024`, `ffdhe2048`, `diffie-hellman-group14-sha256` |
+| `rsa-short-key` | An RSA key size below 3072 bits | `RSA-2048`, `RSAKeyGeneratorParameters(e, 2048, 64)` |
+| `pairing` | Pairing-based cryptography | `BLS12-381`, `bn254`, `BlsSignature` |
+
+The rules of 1.0.0 are unchanged, and a new rule can report the same text
+as an older, more general one. `secp256r1` is an `elliptic-curve` finding,
+because no elliptic curve is quantum-resistant, and an `other-curve`
+finding, because it is not P-384. The number of warnings for the same code
+can therefore be higher than with 1.0.0. The inventory counts such a place
+once, under the specific name.
+
+The thresholds are those of CNSA 1.0, the suite before this one:
+ECDH and ECDSA on P-384, and RSA and Diffie-Hellman with a modulus of 3072
+bits or more ([RFC 9151](https://www.rfc-editor.org/rfc/rfc9151), section 4).
+
+What the inventory does not see, on top of the limits above:
+
+- Certificates and key files. It reads Dart source and `pubspec.yaml`, not
+  PEM or DER, so the algorithm and the size of a certificate are not
+  recorded.
+- An RSA key size, unless the number is joined to the name (`RSA-2048`) or
+  stands on the same line as the name and a word such as `generate`, `bits`,
+  `size` or `modulus`. A call spread over several lines is reported as RSA
+  without a size. A number on such a line can also be something else.
+- DSA written as `Dsa` or `dsa`. Code that implements ML-DSA uses those
+  spellings, so only `DSA` and the names of its object identifiers count.
+- JOSE names such as `ES256` and `RS256`.
+- Lines silenced with an ignore comment. Search the project for
+  `cnsa-audit: ignore` when you record the inventory.
+- LMS when the source only says `Lms` or `LMS`, which usually means
+  something else in an application.
+
+### Where the inventory rules come from
+
+The six rules follow the inventory step of the NSA advisory "Immediate
+Actions to Push Toward Post-Quantum" of 2 December 2026. **We have not read
+the advisory.** Its text was not available to us when the rules were
+written, so they rest on the passages quoted in
+[What to Make of the NSA Advisory](https://words.filippo.io/nsa-advisory/)
+by Filippo Valsorda, which is a secondary source. Read the advisory itself
+before you rely on any of this.
+
+The words of the advisory, as that post quotes them, and what each rule
+makes of them:
+
+| Rule | Quoted from the advisory | Decided by this package |
+| --- | --- | --- |
+| `--inventory` | "Record which algorithms each system uses for key establishment, signatures, and certificates" | The inventory covers key establishment and signatures. It does not read certificates |
+| `dsa` | "DSA" | Which spellings count |
+| `other-curve` | "elliptic curves other than P-384 or P-521 for ECDH or ECDSA" | The quotation names no curve. The rule reports every named curve other than those two, Curve25519 and Curve448 included |
+| `eddsa` | "EdDSA" | Ed25519 and Ed448 are reported as EdDSA |
+| `dh-short-group` | "deprecated Diffie-Hellman groups" | The quotation does not say which groups are deprecated. The rule reports the named groups below 3072 bits, the minimum of CNSA 1.0 |
+| `pairing` | "pairing-based cryptography" | Which names count: pairing-friendly curves, BLS signatures, KZG and Groth16 |
+| `rsa-short-key` | "Verify the use of RSA 3K or P-384 as the base size for roots when updating infrastructure", with the footnote "2K may be required for legacy support in certain instances" | The sentence is about roots. Using 3072 bits as the line for every RSA key in the source is our choice. The advisory's list of examples, as quoted, does not include RSA |
+
+The advisory, as quoted, gives DSA, the curves, EdDSA, the Diffie-Hellman
+groups and pairings as examples of "algorithms not approved in CNSA 2.0 or
+CNSA 1.0".
+
+The post also draws conclusions of its own. They are its author's reading
+and not statements of the NSA, and the audit does not act on them:
+
+- that 256-bit elliptic curves such as P-256 and Curve25519 are likely
+  broken or much weaker than believed;
+- that the reason is a classical attack and not a quantum computer;
+- that the list is aimed at P-256 by exclusion, and at X25519 by
+  implication;
+- that RSA and P-384 are acceptable for a while, as a stopgap.
+
+For that reason the six rules are warnings, like every other algorithm that
+is merely outside CNSA 2.0. No rule calls one of these algorithms broken.
 
 ## What is left out
 
@@ -705,6 +837,9 @@ algorithm number they implement, and names follow the FIPS documents.
 - [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881), algorithm identifiers and key formats for ML-DSA in X.509
 - [Project Wycheproof](https://github.com/C2SP/wycheproof), test vectors for edge cases
 - [Dude, is my code constant time?](https://eprint.iacr.org/2016/1123), Reparaz, Balasch and Verbauwhede
+- [RFC 9151](https://www.rfc-editor.org/rfc/rfc9151), CNSA 1.0 profile for TLS, for the thresholds of the inventory rules
+- [RFC 4253](https://www.rfc-editor.org/rfc/rfc4253), [RFC 2409](https://www.rfc-editor.org/rfc/rfc2409), [RFC 3526](https://www.rfc-editor.org/rfc/rfc3526), [RFC 5114](https://www.rfc-editor.org/rfc/rfc5114) and [RFC 7919](https://www.rfc-editor.org/rfc/rfc7919), for the sizes of the named Diffie-Hellman groups
+- [What to Make of the NSA Advisory](https://words.filippo.io/nsa-advisory/), Filippo Valsorda, 2 December 2026. A secondary source: it quotes the NSA advisory that the inventory rules follow, which we have not read
 
 ## API stability
 
@@ -718,8 +853,8 @@ commit, so the API cannot change without an edit of that file showing up in
 review.
 
 The snapshot also pins what scripts rely on in the audit command: the rule
-identifiers, the severities and the fields of the JSON report. Later
-versions may add rules and fields.
+identifiers, the severities and the fields of the JSON report, with and
+without the inventory. Later versions may add rules and fields.
 
 These decisions are part of the stable API:
 

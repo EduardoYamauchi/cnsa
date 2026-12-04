@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-03, for version 1.0.0 and the changes made after it.
+Last updated: 2026-12-04, for version 1.0.0 and the changes made after it.
 
 ## What was checked
 
@@ -86,6 +86,7 @@ Limits:
 - Dart is memory safe, so the tests look for wrong exceptions and wrong
   acceptances. They say nothing about timing.
 - The audit command reads source files and `pubspec.yaml`. It is not fuzzed.
+  For what its inventory misses, see R-16.
 
 ## Risk register
 
@@ -109,6 +110,7 @@ it applies.
 | R-13 | Not tested on physical phones | Low | Open |
 | R-14 | Key generation time depends on the seed | Low | Open, follows the standards |
 | R-15 | PEM decoding of a private key is flagged by the timing check on Linux x64 | Low | Open, cause not identified |
+| R-16 | The inventory of the audit command reads names only and follows an advisory we have not read | Medium | Open, documented |
 
 ### R-01 Division by q on secret values
 
@@ -446,6 +448,48 @@ assessment and it stays open until the cause is found.
 Next step: measure Base64 decoding and the removal of the PEM armor as
 separate cases on an AMD EPYC machine, to see which one holds the
 difference.
+
+### R-16 The inventory of the audit command reads names only and follows an advisory we have not read
+
+`dart run cnsa:audit --inventory` and the rules `other-curve`, `eddsa`,
+`dsa`, `dh-short-group`, `rsa-short-key` and `pairing` exist for the
+inventory step of the NSA advisory of 2 December 2026. A team that takes
+the result for a complete inventory can leave a weak algorithm in place.
+Two things make it incomplete.
+
+The source. We have not read the advisory. The rules rest on the passages
+quoted in
+[What to Make of the NSA Advisory](https://words.filippo.io/nsa-advisory/),
+a secondary source. If that post leaves out a passage that matters, or
+quotes one inexactly, the rules are off in the same way. The README keeps
+three things apart: the quoted words, the conclusions of the post's author,
+and what this package decided on its own, such as which Diffie-Hellman
+groups count as deprecated. The thresholds themselves, P-384 and 3072
+bits, are those of CNSA 1.0 in RFC 9151, which we did read.
+
+The method. The inventory records names in Dart source and package names
+in `pubspec.yaml`. It does not see:
+
+- certificates and key files, so not the algorithm or size of a root;
+- what a server or a library negotiates at run time;
+- native code, platform channels and the packages that dependencies bring
+  in;
+- an RSA key size that is not on the line that names RSA;
+- DSA written as `Dsa` or `dsa`, which ML-DSA code also writes, and JOSE
+  names such as `ES256`;
+- anything on a line silenced with an ignore comment.
+
+It can also report a name that is not cryptography. We ran the six rules
+over the Flutter framework (694 files) and a local package cache (487
+package versions, 29,645 Dart files). The first version of the `dsa` rule reported
+Windows error constants about directory servers and file names in this
+package's own tests, and the `eddsa` rule reported the middle of a
+checksum. Both were narrowed, and the second run reported nothing in
+either code base. Those code bases hold little cryptography, so the run
+says something about false alarms and nothing about misses.
+
+Next step: read the advisory and correct the rules and the README where
+they differ from it.
 
 ## Reporting
 
