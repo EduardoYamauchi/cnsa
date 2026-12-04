@@ -24,7 +24,7 @@ Last updated: 2026-12-03, for version 1.0.0 and the changes made after it.
 | Tampering | Every single-byte change to an AES-GCM message, sampled changes to ML-DSA signatures and ML-KEM ciphertexts | Rejected or implicitly rejected |
 | Fuzzing | About 40,000 damaged inputs per run on three platforms, and runs of 1.5 and 1.6 million: DER, PEM, Base64, key files, raw keys, ciphertexts, signatures, LMS keys | No defect found. See [Fuzzing](#fuzzing) |
 | Division-free arithmetic | Compared with `%` and `~/` on every input of the ML-KEM reduction, around every multiple of q for the ML-DSA reduction, and on every residue for the ML-DSA rounding functions. A test scans the lattice code for both operators | All pass |
-| Timing | A statistical test in the style of dudect on 20 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found. Key generation varies with the seed by design, see R-14 and [Timing measurement](#timing-measurement) |
+| Timing | A statistical test in the style of dudect on 20 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found on that machine. Key generation varies with the seed by design, see R-14. On Linux x64 runners PEM decoding of a private key is flagged, see R-15 and [Timing measurement](#timing-measurement) |
 | Self-test | `CnsaSelfTest.run()` gives a known answer to every algorithm on the device. Eight defects were planted in the library one at a time, among them a wrong hash constant, a tag that is not checked, no implicit rejection, a verification that accepts anything and a signing loop that keeps a rejected attempt | All eight reported by the self-test |
 | Line coverage | `lib/` | 99.8% |
 
@@ -108,6 +108,7 @@ it applies.
 | R-12 | Misuse of LMS outside this package | Medium | Mitigated by scope |
 | R-13 | Not tested on physical phones | Low | Open |
 | R-14 | Key generation time depends on the seed | Low | Open, follows the standards |
+| R-15 | PEM decoding of a private key is flagged by the timing check on Linux x64 | Low | Open, cause not identified |
 
 ### R-01 Division by q on secret values
 
@@ -242,11 +243,12 @@ How the new cases isolate the secret:
 What this does not show:
 
 - The table is one processor, one operating system and one compiler. CI
-  runs the same check on a shared Linux x64 runner as an informational job.
-  Its first run, with Dart 3.14.2 and the tool of 0.2.0, flagged the control
-  and none of the 11 secret-dependent cases it had then. A shared runner is
-  noisy and that is a single run, so it supports the table without
-  replacing a careful measurement.
+  runs the same check on shared Linux x64 runners as an informational job,
+  with Dart 3.14.2. With the tool of 0.2.0 and 1.0.0 it flagged the control
+  and none of the 11 secret-dependent cases in nine runs. With the 20 cases
+  it does not agree with the table: PEM decoding of a private key was
+  flagged in 7 runs out of 10. See R-15. A flagged case there shows as a
+  warning and does not fail the build.
   No run under the JIT, in a browser or on a phone.
 - ML-DSA-87 signing as a whole. The rejection loop of FIPS 204 runs a
   different number of times for each signature by design, and this method
@@ -383,6 +385,67 @@ that is harder to review. Whether to do it is not decided.
 
 Key generation runs once per key, so an attacker gets one measurement per
 key and not one per message.
+
+### R-15 PEM decoding of a private key is flagged by the timing check on Linux x64
+
+The timing check compares decoding the PEM text of an all-zero private key
+with decoding the text of random keys. On the Apple M2 Max it finds no
+difference: |t| of 0.35, 0.54, 0.10 and 1.62 in four runs.
+
+The shared Linux x64 runners of CI give another answer. Ten runs of the
+informational job on 2026-12-03 and 2026-12-04, ahead-of-time build, Dart
+3.14.2. A positive difference means the all-zero key was slower.
+
+| Run | Processor | Difference | t | Verdict |
+| --- | --- | --- | --- | --- |
+| 1 | not logged | -0.216% | -16.75 | Flagged |
+| 2 | not logged | 0.012% | 0.58 | No difference found |
+| 3 | not logged | -0.018% | -0.74 | No difference found |
+| 4 | not logged | -0.226% | -17.41 | Flagged |
+| 5 | not logged | 0.363% | 32.35 | Flagged |
+| 6 | not logged | -0.216% | -16.09 | Flagged |
+| 7 | AMD EPYC 7763 | 0.369% | 20.08 | Flagged |
+| 8 | AMD EPYC 9V74 | -0.203% | -15.48 | Flagged |
+| 9 | AMD EPYC 7763 | 0.386% | 25.48 | Flagged |
+| 10 | AMD EPYC 9V45 | 0.378% | 3.40 | No difference found |
+
+What the runs show:
+
+- The difference comes in two sizes, about 0.37% slower and about 0.21%
+  faster. Where the processor was logged, the first is the EPYC 7763 and
+  the second the EPYC 9V74. Four runs with a logged processor are few, so
+  read that as a pattern and not as a rule.
+- Runs 7 to 10 gave each class 32 source texts of its own. Before that the
+  all-zero class had one and the random class 32. We thought that
+  difference in memory layout could explain the flag. The result did not
+  change, so that explanation did not hold.
+- PEM encoding of the same keys shows nothing in the same ten runs: |t| of
+  2.03 at most.
+- In the four runs with a negative difference, GHASH multiplication of an
+  all-zero block against random blocks has |t| between 3.1 and 6.5, and it
+  was flagged once, in run 8. In the other six runs it stays below 2.3.
+  ML-KEM forward NTT was flagged once, in run 2, with |t| of 5.4, and
+  stays below 2.2 in the other nine.
+
+What is known about the code: `pemDecode` and `base64Decode` have no
+branch and no table index that depends on the characters of the key.
+
+What is not known:
+
+- The cause. We have not found out which part of decoding takes the time,
+  nor whether it comes from the compiled code, from the processor or from
+  the measurement on a shared machine.
+- Whether two real keys can be told apart. The test compares one extreme
+  key with random ones. It says the time depends on the content. It does
+  not say how much a random key differs from another.
+
+Decoding happens when a key file is loaded, once per load. An attacker
+needs to time that on the machine that loads the key. The severity is our
+assessment and it stays open until the cause is found.
+
+Next step: measure Base64 decoding and the removal of the PEM armor as
+separate cases on an AMD EPYC machine, to see which one holds the
+difference.
 
 ## Reporting
 

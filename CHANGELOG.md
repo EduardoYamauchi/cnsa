@@ -25,6 +25,10 @@ Security:
   Recorded as risk R-14 of the
   [risk register](doc/SECURITY_REVIEW.md), with what is and is not known
   about it. Nothing changed in the library code.
+- On the shared Linux x64 runners of CI the timing check flags PEM decoding
+  of a private key in 7 runs out of 10, by 0.2% to 0.4%, with a sign that
+  follows the processor model. It finds nothing on the Apple M2 Max. The
+  cause is not identified. Recorded as risk R-15.
 
 Testing:
 

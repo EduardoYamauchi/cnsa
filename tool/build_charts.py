@@ -347,12 +347,12 @@ TILES = [
 
 CHECKED = [
     "OpenSSL 3.6 interoperability in both directions, key files included",
-    "Timing measured on 20 secret-dependent operations",
+    "Timing measured on 20 secret-dependent operations, on one machine",
     "Decoders fuzzed with 40,000 damaged inputs on every commit",
     "Same bytes on Dart VM, JavaScript, WebAssembly, iOS simulator, Android emulator",
     "No division and no table index on secrets, enforced by tests",
     "Releases published from CI with OIDC and a manual approval",
-    "Public risk register, 14 risks tracked",
+    "Public risk register, 15 risks tracked",
 ]
 
 NOT_YET = [

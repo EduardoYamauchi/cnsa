@@ -417,7 +417,7 @@ it is not sufficient.
 
 These are facts you can check. Each one links to its evidence.
 
-![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 20 operations, decoders fuzzed with 40,000 inputs, 14 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
+![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 20 operations, decoders fuzzed with 40,000 inputs, 15 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
 
 | Signal | What it means | Evidence |
 | --- | --- | --- |
@@ -425,7 +425,7 @@ These are facts you can check. Each one links to its evidence.
 | NIST CAVP vectors | All 750 AES-256-GCM cases with a 96-bit nonce and a 128-bit tag pass | [`test/cavp`](test/cavp), run on every commit |
 | Project Wycheproof | All 1052 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
 | Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
-| Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 20 operations, on one machine. ML-DSA key generation varies with the seed, as FIPS 204 specifies | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
+| Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 20 operations on an Apple M2 Max. ML-DSA key generation varies with the seed, as FIPS 204 specifies. On Linux x64 runners one of the 20, PEM decoding of a private key, is flagged | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
 | Fuzzing | About 40,000 damaged inputs reach the decoders on every commit, and none gets an undocumented reaction | [`test/fuzz`](test/fuzz), [Fuzzing](doc/SECURITY_REVIEW.md#fuzzing) |
 | Phones | A Flutter app runs 25 checks on an iOS simulator and an Android emulator, the self-test of the package among them. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
@@ -498,9 +498,15 @@ says what that reveals as far as we can tell, and what is not confirmed.
 
 The limits of this evidence:
 
-- The table is one processor and one compiler. CI repeats the check on a
-  shared Linux x64 runner as an informational job, and its first run agreed.
-  Nothing was measured under the JIT, in a browser or on a phone.
+- The table is one processor and one compiler. CI repeats the check on
+  shared Linux x64 runners as an informational job, and there it does not
+  agree: PEM decoding of a private key was flagged in 7 runs out of 10,
+  with the all-zero key about 0.37% slower on one processor model and
+  about 0.21% faster on another. The code has no branch on the key and we
+  have not found the cause.
+  [R-15](doc/SECURITY_REVIEW.md#r-15-pem-decoding-of-a-private-key-is-flagged-by-the-timing-check-on-linux-x64)
+  has the ten runs. Nothing was measured under the JIT, in a browser or on
+  a phone.
 - Passing does not prove constant time. It says this number of samples could
   not tell the classes apart.
 - ML-DSA-87 signing as a whole is not covered. Its rejection loop runs a
