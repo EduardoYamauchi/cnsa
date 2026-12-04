@@ -42,13 +42,14 @@ void main() {
       'final a = Ecdsa.p256(Sha256());': [
         'ecdsa',
         'elliptic-curve',
+        'other-curve',
         'sha2-short',
       ],
       'final a = Ecdh.p384(length: 48);': ['ecdh', 'elliptic-curve'],
-      "const curve = 'secp256k1';": ['elliptic-curve'],
+      "const curve = 'secp256k1';": ['elliptic-curve', 'other-curve'],
       "const curve = 'P-521';": ['elliptic-curve'],
-      'final a = X25519();': ['curve25519'],
-      'final a = Ed25519();': ['curve25519'],
+      'final a = X25519();': ['curve25519', 'other-curve'],
+      'final a = Ed25519();': ['curve25519', 'eddsa'],
       'final dh = DiffieHellman(group);': ['diffie-hellman'],
       "const group = 'ffdhe3072';": ['diffie-hellman'],
 
@@ -98,6 +99,237 @@ void main() {
     }
   });
 
+  group('rules for the classical algorithms outside CNSA 1.0', () {
+    const samples = <String, List<String>>{
+      // EdDSA
+      "const alg = 'EdDSA';": ['eddsa'],
+      'final s = EdDsa.sign(key, m);': ['eddsa'],
+      'final s = PureEdDSA();': ['eddsa'],
+      "const alg = 'eddsa';": ['eddsa'],
+      'final a = Ed448();': ['curve25519', 'eddsa'],
+      "const key = 'ssh-ed25519 AAAA';": ['curve25519', 'eddsa'],
+
+      // Curves other than P-384 and P-521
+      'final c = ECCurve_secp256r1();': ['elliptic-curve', 'other-curve'],
+      "const curve = 'prime256v1';": ['elliptic-curve', 'other-curve'],
+      "const curve = 'P-256';": ['elliptic-curve', 'other-curve'],
+      "const key = 'ecdsa-sha2-nistp256';": [
+        'ecdsa',
+        'elliptic-curve',
+        'other-curve',
+      ],
+      "const curve = 'brainpoolP256r1';": ['elliptic-curve', 'other-curve'],
+      "const curve = 'P-224';": ['other-curve'],
+      'final c = ECCurve_secp224r1();': ['other-curve'],
+      'final c = ECCurve_secp192k1();': ['other-curve'],
+      "const curve = 'prime192v1';": ['other-curve'],
+      "const curve = 'sect233k1';": ['other-curve'],
+      "const curve = 'K-283';": ['other-curve'],
+      "const curve = 'nistp224';": ['other-curve'],
+      "const curve = 'FRP256v1';": ['other-curve'],
+      'final a = X448();': ['curve25519', 'other-curve'],
+      "const name = 'Curve25519';": ['curve25519', 'other-curve'],
+      "const group = 'X25519MLKEM768';": [
+        'curve25519',
+        'other-curve',
+        'ml-kem-level',
+      ],
+
+      // P-384 and P-521 stay with the general rule
+      'final c = ECCurve_secp384r1();': ['elliptic-curve'],
+      "const curve = 'P-384';": ['elliptic-curve'],
+      "const curve = 'nistp521';": ['elliptic-curve'],
+      'final c = ECCurve_secp521r1();': ['elliptic-curve'],
+
+      // RSA key sizes
+      "const alg = 'RSA-2048';": ['rsa', 'rsa-short-key'],
+      'final k = rsa1024();': ['rsa', 'rsa-short-key'],
+      'final p = RSAKeyGeneratorParameters(e, 2048, 64);': [
+        'rsa',
+        'rsa-short-key',
+      ],
+      'final pair = generateRSAKeyPair(keySize: 1024);': ['rsa-short-key'],
+      'const rsaModulusBits = 1536;': ['rsa', 'rsa-short-key'],
+      'final bits = 2048; final g = RSAKeyGenerator();': [
+        'rsa-short-key',
+        'rsa',
+      ],
+      "const alg = 'RSA-3072';": ['rsa'],
+      'final p = RSAKeyGeneratorParameters(e, 4096, 64);': ['rsa'],
+      'final pair = generateRSAKeyPair(keySize: 3072);': <String>[],
+
+      // Diffie-Hellman groups
+      "const kex = 'diffie-hellman-group1-sha1';": [
+        'diffie-hellman',
+        'dh-short-group',
+        'sha1',
+      ],
+      "const kex = 'diffie-hellman-group14-sha256';": [
+        'diffie-hellman',
+        'dh-short-group',
+        'sha2-short',
+      ],
+      "const group = 'ffdhe2048';": ['diffie-hellman', 'dh-short-group'],
+      "const group = 'modp1024';": ['dh-short-group'],
+      'final g = DhGroup.modp_1536;': ['dh-short-group'],
+      'const group = dhGroup14;': ['dh-short-group'],
+      "const group = 'Oakley Group 2';": ['dh-short-group'],
+      "const name = 'DH-1024';": ['dh-short-group'],
+      "const kex = 'diffie-hellman-group16-sha512';": ['diffie-hellman'],
+      "const group = 'modp4096';": <String>[],
+      'const group = dhGroup15;': <String>[],
+
+      // DSA
+      "const alg = 'DSA';": ['dsa'],
+      "const alg = 'SHA256withDSA';": ['sha2-short', 'dsa'],
+      'final k = DSAPublicParams(p, q, g, y);': ['dsa'],
+      "const alg = 'DSA_SHA384';": ['dsa'],
+      "const name = 'DSA key';": ['dsa'],
+      "const oid = 'dsa-with-sha256';": ['dsa', 'sha2-short'],
+      "const oid = 'id-dsa';": ['dsa'],
+      "const key = 'ssh-dss AAAA';": ['dsa'],
+
+      // Pairings
+      "const curve = 'BLS12-381';": ['pairing'],
+      'final c = Bls12381();': ['pairing'],
+      'final c = bn254.g1;': ['pairing'],
+      "const curve = 'alt_bn128';": ['pairing'],
+      'final s = BlsSignature.fromBytes(b);': ['pairing'],
+      'final ok = blsVerify(pk, m, s);': ['pairing'],
+      "import 'package:bls_signatures_ffi/bls_signatures_ffi.dart';": [
+        'pairing',
+        'pairing',
+      ],
+      "const note = 'optimal ate pairing';": ['pairing'],
+      'final e = TatePairing(curve);': ['pairing'],
+      "const kind = 'pairing-friendly';": ['pairing'],
+      'final c = KzgCommitment(p);': ['pairing'],
+      'final proof = groth16.prove(w);': ['pairing'],
+    };
+
+    for (final MapEntry(key: source, value: expected) in samples.entries) {
+      test(source, () => expect(_ruleIds(source), expected));
+    }
+
+    test('reports the size, not the name, when they stand apart', () {
+      final finding = scanSource(
+        'a.dart',
+        'final p = RSAKeyGeneratorParameters(e, 2048, 64);',
+      ).last;
+      expect(finding.rule.id, 'rsa-short-key');
+      expect(finding.match, '2048');
+      expect(finding.column, 40);
+    });
+
+    test('are all warnings', () {
+      for (final id in const [
+        'eddsa',
+        'other-curve',
+        'rsa-short-key',
+        'dh-short-group',
+        'dsa',
+        'pairing',
+      ]) {
+        final rule = cnsaAuditRules.singleWhere((rule) => rule.id == id);
+        expect(rule.severity, AuditSeverity.warning, reason: id);
+      }
+    });
+  });
+
+  group('the new rules leave look-alikes alone', () {
+    const samples = <String, List<String>>{
+      // DSA inside the names of other algorithms
+      "const alg = 'ML-DSA-87';": [],
+      "const alg = 'HashML-DSA';": [],
+      'final s = MlDsa87.sign(key, message);': [],
+      'final k = DsaPrivateKey.tryDecode(copy);': [],
+      'final n = dsaSeedLength + dsaPublicKeyLength;': [],
+      "import 'mldsa/codec.dart';": [],
+      "import 'dsa/codec.dart'; import 'dsa.dart';": [],
+      "const file = 'ml_dsa_87.json';": [],
+      'final dsa = MlDsa87KeyCodec();': [],
+      "const alg = 'ML-DSA-65';": ['ml-dsa-level'],
+      "const alg = 'SLH-DSA-SHA2-128s';": ['other-pqc'],
+      "const alg = 'slh-dsa-sha2-128s';": ['other-pqc'],
+      "const alg = 'FN-DSA';": ['other-pqc'],
+      "const alg = 'ECDSA';": ['ecdsa'],
+      "const oid = 'ecdsa-with-SHA384';": ['ecdsa'],
+      "const alg = 'EC-DSA';": [],
+      'final s = EcDsaSigner();': ['ecdsa'],
+      "const alg = 'EdDSA';": ['eddsa'],
+      'final signedDsaMessage = pack(m);': [],
+      'final a = KeyAlgorithm.dsa;': [],
+      "const label = 'dsa'; const file = 'dsa.pem';": [],
+      'const e = ERROR_DS_DSA_MUST_BE_INT_MASTER;': [],
+      'const e = ERROR_DS_NC_STILL_HAS_DSAS;': [],
+      "final ci = env.containsKey('DSARI'); final x = IS_DSARI;": [],
+
+      // EdDSA
+      'final needDsa = true; final usedDsa = false;': [],
+      // The older rule reads the middle of this checksum as a curve.
+      "const sha = 'aa007f42fd7abbffcf5ffaa9594b1c6e1ed4487ddeaf2ff1b9508f';": [
+        'curve25519',
+      ],
+      "const context = 'ed25519ctx'; final k = ed448.newKeyPair();": [
+        'curve25519',
+        'eddsa',
+        'curve25519',
+        'eddsa',
+      ],
+
+      // Numbers and words that look like curves
+      // The older rule reads these two as curves. The new one does not.
+      'final mask = 0x448; final other = 0x25519;': [
+        'curve25519',
+        'curve25519',
+      ],
+      'final p2240 = 1; final up224x = 2; final step192 = 3;': [],
+      'final size = Size(224, 256);': [],
+      "const paper = 'B-5'; const k = 'K-9';": [],
+      'final curve = Curves.easeInOut;': [],
+
+      // Numbers near RSA that are not key sizes
+      'final rsaBuffer = Uint8List(1024);': ['rsa'],
+      'final c = rsa.encrypt(data.sublist(0, 512));': ['rsa'],
+      'final k = RSAKeyGeneratorParameters(e, bits, 64);': ['rsa'],
+      'final v = rsaVersion == 1.2048;': ['rsa'],
+      'final keySize = 2048;': [],
+      'final keyBits = 1024; // an RSA key': [],
+
+      // Diffie-Hellman
+      'final width = dhw1024; final g = group14;': [],
+      "const name = 'sdh-1024';": [],
+
+      // Pairing two devices, and other uses of the letters
+      'await bluetooth.startPairing(device);': [],
+      "const title = 'Create pairing';": [],
+      'final checked = pairingCheck(device);': [],
+      'final course = BlsCourse(); final bls = report.bls;': [],
+      "const agency = 'BLS';": [],
+      'final isbn256 = lookup(isbn); final tables = bn;': [],
+      'final theme = bilinear(a, b);': [],
+    };
+
+    for (final MapEntry(key: source, value: expected) in samples.entries) {
+      test(source, () => expect(_ruleIds(source), expected));
+    }
+
+    test('in comments', () {
+      expect(_ruleIds('// Ed25519 and DSA were used here once.'), isEmpty);
+      expect(_ruleIds('/// Unlike BLS12-381, this is approved.'), isEmpty);
+      expect(_ruleIds('final k = MlKem1024(); // not secp256r1'), isEmpty);
+    });
+
+    test('behind ignore comments', () {
+      expect(_ruleIds('final a = Ed25519(); // cnsa-audit: ignore'), isEmpty);
+      expect(_ruleIds("// cnsa-audit: ignore\nconst alg = 'DSA';\n"), isEmpty);
+      expect(
+        _ruleIds("// cnsa-audit: ignore-file\nconst c = 'BLS12-381';\n"),
+        isEmpty,
+      );
+    });
+  });
+
   group('scanSource', () {
     test('reports the position and the matched text', () {
       final findings = scanSource(
@@ -123,6 +355,7 @@ void main() {
         [
           (1, 11, 'ecdsa'),
           (1, 17, 'elliptic-curve'),
+          (1, 17, 'other-curve'),
           (1, 22, 'sha2-short'),
           (2, 11, 'md5'),
         ],
@@ -158,6 +391,14 @@ void main() {
       expect(_ruleIds(source), isEmpty);
     });
 
+    test('orders two rules that match the same text as the rule list', () {
+      final findings = scanSource('a.dart', 'final a = Ed25519();');
+      expect(
+        [for (final f in findings) (f.line, f.column, f.rule.id, f.match)],
+        [(1, 11, 'curve25519', 'Ed25519'), (1, 11, 'eddsa', 'Ed25519')],
+      );
+    });
+
     test('accepts a custom rule list', () {
       final onlyMd5 = [cnsaAuditRules.firstWhere((rule) => rule.id == 'md5')];
       final findings = scanSource(
@@ -170,6 +411,35 @@ void main() {
   });
 
   group('rule set', () {
+    test('keeps every rule of version 1.0.0 with its severity', () {
+      const released = {
+        'md5': AuditSeverity.error,
+        'sha1': AuditSeverity.error,
+        'des': AuditSeverity.error,
+        'rc4': AuditSeverity.error,
+        'sha2-short': AuditSeverity.warning,
+        'aes-short-key': AuditSeverity.warning,
+        'other-cipher': AuditSeverity.warning,
+        'rsa': AuditSeverity.warning,
+        'ecdsa': AuditSeverity.warning,
+        'ecdh': AuditSeverity.warning,
+        'curve25519': AuditSeverity.warning,
+        'elliptic-curve': AuditSeverity.warning,
+        'diffie-hellman': AuditSeverity.warning,
+        'ml-kem-level': AuditSeverity.warning,
+        'ml-dsa-level': AuditSeverity.warning,
+        'pre-standard-pqc': AuditSeverity.warning,
+        'other-pqc': AuditSeverity.warning,
+      };
+      final rules = {for (final rule in cnsaAuditRules) rule.id: rule.severity};
+      for (final MapEntry(key: id, value: severity) in released.entries) {
+        expect(rules[id], severity, reason: id);
+      }
+      // The released rules come first and in their order, so `--list-rules`
+      // only grows at the end.
+      expect(rules.keys.take(released.length), released.keys);
+    });
+
     test('has unique identifiers', () {
       final ids = [for (final rule in cnsaAuditRules) rule.id];
       expect(ids.toSet(), hasLength(ids.length));
