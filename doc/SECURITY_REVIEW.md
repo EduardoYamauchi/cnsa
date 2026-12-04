@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-04, for version 1.0.0 and the changes made after it.
+Last updated: 2026-12-04, for version 1.1.0.
 
 ## What was checked
 
@@ -24,7 +24,7 @@ Last updated: 2026-12-04, for version 1.0.0 and the changes made after it.
 | Tampering | Every single-byte change to an AES-GCM message, sampled changes to ML-DSA signatures and ML-KEM ciphertexts | Rejected or implicitly rejected |
 | Fuzzing | About 40,000 damaged inputs per run on three platforms, and runs of 1.5 and 1.6 million: DER, PEM, Base64, key files, raw keys, ciphertexts, signatures, LMS keys | No defect found. See [Fuzzing](#fuzzing) |
 | Division-free arithmetic | Compared with `%` and `~/` on every input of the ML-KEM reduction, around every multiple of q for the ML-DSA reduction, and on every residue for the ML-DSA rounding functions. A test scans the lattice code for both operators | All pass |
-| Timing | A statistical test in the style of dudect on 20 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found on that machine. Key generation varies with the seed by design, see R-14. On Linux x64 runners PEM decoding of a private key is flagged, see R-15 and [Timing measurement](#timing-measurement) |
+| Timing | A statistical test in the style of dudect on 20 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found on that machine. Key generation varies with the seed by design, see R-14. On Linux x64 runners PEM decoding of a private key was flagged with the Base64 decoder of 1.0.0 and once in 31 measurements with the one of 1.1.0, see R-15 and [Timing measurement](#timing-measurement) |
 | Self-test | `CnsaSelfTest.run()` gives a known answer to every algorithm on the device. Eight defects were planted in the library one at a time, among them a wrong hash constant, a tag that is not checked, no implicit rejection, a verification that accepts anything and a signing loop that keeps a rejected attempt | All eight reported by the self-test |
 | Line coverage | `lib/` | 99.8% |
 
@@ -109,7 +109,7 @@ it applies.
 | R-12 | Misuse of LMS outside this package | Medium | Mitigated by scope |
 | R-13 | Not tested on physical phones | Low | Open |
 | R-14 | Key generation time depends on the seed | Low | Open, follows the standards |
-| R-15 | PEM decoding of a private key is flagged by the timing check on Linux x64 | Low | Open, cause not identified |
+| R-15 | PEM decoding of a private key is flagged by the timing check on Linux x64 | Low | Open, reduced in 1.1.0, cause not identified |
 | R-16 | The inventory of the audit command reads names only and follows an advisory we have not read | Medium | Open, documented |
 
 ### R-01 Division by q on secret values
@@ -249,8 +249,9 @@ What this does not show:
   with Dart 3.14.2. With the tool of 0.2.0 and 1.0.0 it flagged the control
   and none of the 11 secret-dependent cases in nine runs. With the 20 cases
   it does not agree with the table: PEM decoding of a private key was
-  flagged in 7 runs out of 10. See R-15. A flagged case there shows as a
-  warning and does not fail the build.
+  flagged in 7 runs out of 10. Version 1.1.0 changed the Base64 decoder
+  for that reason, and R-15 has the runs before and after. A flagged case
+  there shows as a warning and does not fail the build.
   No run under the JIT, in a browser or on a phone.
 - ML-DSA-87 signing as a whole. The rejection loop of FIPS 204 runs a
   different number of times for each signature by design, and this method
@@ -445,9 +446,38 @@ Decoding happens when a key file is loaded, once per load. An attacker
 needs to time that on the machine that loads the key. The severity is our
 assessment and it stays open until the cause is found.
 
-Next step: measure Base64 decoding and the removal of the PEM armor as
-separate cases on an AMD EPYC machine, to see which one holds the
-difference.
+What changed in 1.1.0. Everything above describes the decoder of 1.0.0.
+A diagnosis mode of the tool, `--diagnose-pem`, timed Base64 decoding apart
+from the rest of PEM decoding, and the difference was in Base64 decoding.
+That decoder multiplied the value of each alphabet range by 0 or 1. The
+decoder of 1.1.0 selects the value with masks, and it returns and rejects
+the same texts.
+
+Five CI runs on 2026-12-04 measured the new decoder next to a copy of the
+earlier one, in the informational job and in up to six diagnosis jobs per
+run. Same build and same Dart version as the table above.
+
+| Measured | Measurements | Flagged |
+| --- | --- | --- |
+| PEM decoding with the decoder of 1.1.0 | 31 | 1, with t of 5.04, on an Intel Xeon Platinum 8370C |
+| Base64 decoding alone, decoder of 1.1.0 | 26 | 1, with t of 8.64, on an AMD EPYC 9V74 |
+| Base64 decoding alone, decoder of 1.0.0 | 26 | 16 |
+
+The decoder of 1.0.0 was flagged on the AMD EPYC 9V74, the AMD EPYC 7763
+and the Intel Xeon Platinum 8370C, and in none of its six measurements on
+the AMD EPYC 9V45.
+
+The two flags of the new decoder did not repeat. Its other measurements
+stay at |t| of 3.42 or less for PEM decoding and 2.13 or less for Base64
+decoding. We do not know whether those two are the noise of a shared
+machine or a smaller dependence that is still there, so the risk stays
+open.
+
+Still not known: why multiplying by 0 or 1 takes a time that depends on
+the data on those processors.
+
+Next step: read the compiled code of both decoders, which a CI job now
+prints, and collect more runs of the new one.
 
 ### R-16 The inventory of the audit command reads names only and follows an advisory we have not read
 

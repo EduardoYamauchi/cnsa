@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
+
+Additions only: the public API of 1.0.0 is unchanged, and
+`doc/public_api.txt` gained entries without losing any.
 
 Added:
 
@@ -56,10 +59,18 @@ Security:
   Recorded as risk R-14 of the
   [risk register](doc/SECURITY_REVIEW.md), with what is and is not known
   about it. Nothing changed in the library code.
-- On the shared Linux x64 runners of CI the timing check flags PEM decoding
-  of a private key in 7 runs out of 10, by 0.2% to 0.4%, with a sign that
-  follows the processor model. It finds nothing on the Apple M2 Max. The
-  cause is not identified. Recorded as risk R-15.
+- With the Base64 decoder of 1.0.0 the timing check flags PEM decoding of
+  a private key on the shared Linux x64 runners of CI: 7 runs out of 10, by
+  0.2% to 0.4%, with a sign that follows the processor model. It finds
+  nothing on the Apple M2 Max. A diagnosis put the difference in the
+  decoder, which multiplied the value of each alphabet range by 0 or 1.
+- The Base64 decoder now selects that value with masks. It returns and
+  rejects the same texts as before. In five CI runs after the change, PEM
+  decoding was flagged in 1 of 31 measurements and Base64 decoding alone
+  in 1 of 26, on different processors. A copy of the earlier decoder was
+  flagged in 16 of 26 in the same jobs. Why the multiplications take a
+  time that depends on the data is not identified, and neither is the
+  cause of the two flags that remain. Risk R-15 stays open.
 
 Testing:
 
