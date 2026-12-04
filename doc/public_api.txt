@@ -139,18 +139,24 @@ audit command, dart run cnsa:audit
   rule dependency-crypto note
   rule dependency-outside-suite warning
   rule des error
+  rule dh-short-group warning
   rule diffie-hellman warning
+  rule dsa warning
   rule ecdh warning
   rule ecdsa warning
+  rule eddsa warning
   rule elliptic-curve warning
   rule md5 error
   rule ml-dsa-level warning
   rule ml-kem-level warning
   rule other-cipher warning
+  rule other-curve warning
   rule other-pqc warning
+  rule pairing warning
   rule pre-standard-pqc warning
   rule rc4 error
   rule rsa warning
+  rule rsa-short-key warning
   rule sha1 error
   rule sha2-short warning
   severity error

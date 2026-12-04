@@ -44,6 +44,76 @@ dependencies:
       expect(finding.rule.severity, AuditSeverity.note);
     });
 
+    test('reports packages built around classical public-key algorithms', () {
+      const content = '''
+dependencies:
+  ed25519: any
+  ed25519_dart: any
+  ed25519_hd_key: any
+  curve25519: any
+  tweetnacl: any
+  secp256r1: any
+  rsa: any
+  rsa_util: any
+  diffie_hellman: any
+  dh: any
+  bls_dart: any
+  bls_signatures_ffi: any
+''';
+      expect(_found(content), [
+        for (final name in const [
+          'ed25519',
+          'ed25519_dart',
+          'ed25519_hd_key',
+          'curve25519',
+          'tweetnacl',
+          'secp256r1',
+          'rsa',
+          'rsa_util',
+          'diffie_hellman',
+          'dh',
+          'bls_dart',
+          'bls_signatures_ffi',
+        ])
+          '$name:dependency-outside-suite',
+      ]);
+    });
+
+    test('notes general packages that sign and exchange keys', () {
+      const content = '''
+dependencies:
+  crypton: any
+  dart_jsonwebtoken: any
+  dartssh2: any
+  jose: any
+  ninja: any
+''';
+      expect(_found(content), [
+        for (final name in const [
+          'crypton',
+          'dart_jsonwebtoken',
+          'dartssh2',
+          'jose',
+          'ninja',
+        ])
+          '$name:dependency-crypto',
+      ]);
+    });
+
+    test('leaves packages alone whose names only look like an algorithm', () {
+      const content = '''
+dependencies:
+  dart_dsa: any
+  dsa_visualizer: any
+  rsa_helper: any
+  my_ed25519: any
+  bls: any
+  pairing: any
+  dhcp: any
+''';
+      expect(_found(content), isEmpty);
+    });
+
     test('reads dependency overrides', () {
       expect(_found('dependency_overrides:\n  ecdsa: 0.2.0\n'), [
         'ecdsa:dependency-outside-suite',

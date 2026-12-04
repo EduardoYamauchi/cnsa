@@ -137,6 +137,19 @@ void main() {
       expect(rules.stdout, contains('md5'));
       expect(rules.stdout, contains('ml-kem-level'));
       expect(rules.stdout, contains('dependency-outside-suite'));
+      for (final id in const [
+        'eddsa',
+        'other-curve',
+        'rsa-short-key',
+        'dh-short-group',
+        'dsa',
+        'pairing',
+      ]) {
+        expect(
+          rules.stdout,
+          contains(RegExp('^$id +warning ', multiLine: true)),
+        );
+      }
     });
 
     test('exits with 64 on bad arguments', () {

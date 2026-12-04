@@ -39,44 +39,60 @@ const String ignoreFileMarker = 'cnsa-audit: ignore-file';
 /// Comments are not checked, so prose that mentions an algorithm is not a
 /// finding. Code and string literals are. The check is textual: it reports
 /// names, not behaviour, so a finding is a place to look and not a verdict.
+///
+/// Two rules can match the same text. Their findings then come in the order
+/// of the rules.
 List<AuditFinding> scanSource(
   String path,
   String content, {
   List<AuditRule>? rules,
 }) {
-  if (content.contains(ignoreFileMarker)) return const [];
   final activeRules = rules ?? cnsaAuditRules;
-  final findings = <AuditFinding>[];
-  final lines = content.split('\n');
-  var previousLineIgnores = false;
+  final findings = <(int, AuditFinding)>[];
 
-  for (var index = 0; index < lines.length; index++) {
-    final line = lines[index];
-    final ignores = line.contains(ignoreLineMarker);
-    if (!ignores && !previousLineIgnores) {
-      final code = _stripComment(line);
-      for (final rule in activeRules) {
-        for (final match in rule.expression.allMatches(code)) {
-          findings.add(
-            AuditFinding(
-              rule: rule,
-              path: path,
-              line: index + 1,
-              column: match.start + 1,
-              match: match.group(0)!,
-            ),
-          );
-        }
+  for (final (line, code) in auditedLines(content)) {
+    for (final (order, rule) in activeRules.indexed) {
+      if (rule.gate case final gate? when !gate.hasMatch(code)) continue;
+      for (final match in rule.expression.allMatches(code)) {
+        findings.add((
+          order,
+          AuditFinding(
+            rule: rule,
+            path: path,
+            line: line,
+            column: match.start + 1,
+            match: match.group(0)!,
+          ),
+        ));
       }
     }
-    previousLineIgnores = ignores;
   }
 
   findings.sort((a, b) {
-    final byLine = a.line.compareTo(b.line);
-    return byLine != 0 ? byLine : a.column.compareTo(b.column);
+    final byLine = a.$2.line.compareTo(b.$2.line);
+    if (byLine != 0) return byLine;
+    final byColumn = a.$2.column.compareTo(b.$2.column);
+    return byColumn != 0 ? byColumn : a.$1.compareTo(b.$1);
   });
-  return findings;
+  return [for (final (_, finding) in findings) finding];
+}
+
+/// The lines of the Dart source [content] that the audit reads: the number
+/// of each line, starting at 1, and its code without the trailing comment.
+///
+/// A file with [ignoreFileMarker] has no such lines. A line with
+/// [ignoreLineMarker] is left out, and so is the line after it.
+Iterable<(int, String)> auditedLines(String content) sync* {
+  if (content.contains(ignoreFileMarker)) return;
+  final lines = content.split('\n');
+  var previousLineIgnores = false;
+  for (var index = 0; index < lines.length; index++) {
+    final ignores = lines[index].contains(ignoreLineMarker);
+    if (!ignores && !previousLineIgnores) {
+      yield (index + 1, _stripComment(lines[index]));
+    }
+    previousLineIgnores = ignores;
+  }
 }
 
 /// Returns [line] without its trailing `//` comment.
