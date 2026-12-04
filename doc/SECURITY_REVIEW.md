@@ -459,10 +459,13 @@ selects with AND and OR was not flagged on any of the six runners.
 
 `base64Decode` selects with masks. Its results are the same for every
 input, and the Base64, PEM, key codec, fuzz and OpenSSL tests pass
-unchanged. Two more places multiplied a secret-dependent 0 or 1 by a
-constant and were changed the same way as a precaution: the Base64
-encoder, and the choice between the shared secret and the rejection value
-in ML-KEM decapsulation. Neither was ever flagged.
+unchanged.
+
+Two more places multiplied a secret-dependent 0 or 1 by a constant: the
+Base64 encoder, and the choice between the shared secret and the
+rejection value in ML-KEM decapsulation. Neither was ever flagged. They
+were changed the same way as a precaution after 1.1.0, so that change is
+on `main` and not in a release yet.
 
 #### Measurements after the change
 

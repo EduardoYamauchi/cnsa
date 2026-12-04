@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Security:
+
+- The Base64 encoder and the choice of the shared secret in ML-KEM
+  decapsulation build their masks without a multiplication, as the Base64
+  decoder does since 1.1.0. Neither was ever flagged by the timing check,
+  so this is a precaution. Results are unchanged.
+- Risk R-15 has the complete measurements of the decoder of 1.1.0. CI ran
+  it next to a copy of the decoder of 1.0.0 30 times, on six processor
+  models. The decoder of 1.0.0 was flagged 19 times. With the one of 1.1.0
+  Base64 decoding was flagged once and PEM decoding once, on different
+  runners, and neither repeated. The compiled code of both has no jump
+  that depends on a character. What the processor does differently is
+  still not identified, and the risk stays open.
+- The informational timing job of CI now also runs
+  `./timing_check --diagnose-pem`, which measures the decoder of the
+  package next to the one of 1.0.0 on the processor of that run.
+
 ## 1.1.0
 
 Additions only: the public API of 1.0.0 is unchanged, and
@@ -65,16 +84,12 @@ Security:
   nothing on the Apple M2 Max. A diagnosis put the difference in the
   decoder, which multiplied the value of each alphabet range by 0 or 1.
 - The Base64 decoder now selects that value with masks. It returns and
-  rejects the same texts as before. CI measured it next to a copy of the
-  earlier decoder 30 times, on six processor models. The earlier decoder
-  was flagged 19 times. With the new one Base64 decoding was flagged once
-  and PEM decoding once, on different runners, and neither repeated. The
-  compiled code of both has no jump that depends on a character. What the
-  processor does differently is not identified, and neither is the cause
-  of the two flags that remain. Risk R-15 stays open.
-- The Base64 encoder and the choice of the shared secret in ML-KEM
-  decapsulation build their masks without a multiplication as well.
-  Neither was ever flagged, so this is a precaution.
+  rejects the same texts as before. In five CI runs after the change, PEM
+  decoding was flagged in 1 of 31 measurements and Base64 decoding alone
+  in 1 of 26, on different processors. A copy of the earlier decoder was
+  flagged in 16 of 26 in the same jobs. Why the multiplications take a
+  time that depends on the data is not identified, and neither is the
+  cause of the two flags that remain. Risk R-15 stays open.
 
 Testing:
 
