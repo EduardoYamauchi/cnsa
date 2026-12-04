@@ -360,6 +360,7 @@ cnsa_audit lib
 | `--format=json` | Machine-readable output. Its first field, `schemaVersion`, changes when a field is removed or changes meaning |
 | `--fail-on=error` | Only broken algorithms fail the run. Also `note`, `warning` (default) and `never` |
 | `--inventory` | Add the list of public-key algorithms in use, see [below](#inventory-for-a-post-quantum-migration). In JSON it is the field `inventory` |
+| `--format=cyclonedx` | Print that list alone, as a [CycloneDX bill of materials](#cyclonedx-bill-of-materials) |
 | `--list-rules` | Print every rule |
 
 Broken algorithms (MD5, SHA-1, DES, RC4) are errors. Everything else outside
@@ -473,6 +474,42 @@ What the inventory does not see, on top of the limits above:
   `cnsa-audit: ignore` when you record the inventory.
 - LMS when the source only says `Lms` or `LMS`, which usually means
   something else in an application.
+
+### CycloneDX bill of materials
+
+`--format=cyclonedx` prints the inventory as a
+[CycloneDX](https://cyclonedx.org/) 1.6 bill of materials, for the tools
+that collect cryptography inventories in that format (a CBOM).
+
+```sh
+dart run cnsa:audit --format=cyclonedx lib pubspec.yaml > cbom.json
+```
+
+Each algorithm of the inventory is a component of type
+`cryptographic-asset`:
+
+| Field | Content |
+| --- | --- |
+| `name` | The name of the algorithm, as in the inventory |
+| `cryptoProperties.algorithmProperties.primitive` | `kem`, `key-agree` or `signature`, and `unknown` where the name does not say, as for RSA and a bare curve name |
+| `...parameterSetIdentifier` | The key size or parameter set when the name has one: `2048` for `RSA-2048`, `1024` for `ML-KEM-1024` |
+| `...nistQuantumSecurityLevel` | 0 for a classical algorithm. For ML-KEM and ML-DSA, the category of the parameter set in FIPS 203 and FIPS 204. Absent for the other post-quantum algorithms, where it depends on parameters the name does not show |
+| `evidence.occurrences` | Each place: `location` is the file, `line` the line, `offset` the column and `symbol` the text that named the algorithm |
+| `properties` | `cnsa:inCnsa2`, `cnsa:use` and one `cnsa:rule` for each rule that reported the algorithm |
+
+The output holds the inventory and not the findings. The exit code is the
+one the other formats give. Every run writes a new serial number and the
+time of the run.
+
+Limits of this output:
+
+- The `curve` field and the object identifier are not filled in. A curve
+  is in the name of its component.
+- The `cnsa:` property names are not registered in the CycloneDX property
+  taxonomy.
+- It was not checked with the CycloneDX tools. We checked a sample with 22
+  components against `bom-1.6.schema.json` with a validator of our own,
+  which covers the parts of JSON Schema that the sample exercises.
 
 ### Where the inventory rules come from
 
@@ -839,6 +876,7 @@ algorithm number they implement, and names follow the FIPS documents.
 - [Dude, is my code constant time?](https://eprint.iacr.org/2016/1123), Reparaz, Balasch and Verbauwhede
 - [RFC 9151](https://www.rfc-editor.org/rfc/rfc9151), CNSA 1.0 profile for TLS, for the thresholds of the inventory rules
 - [RFC 4253](https://www.rfc-editor.org/rfc/rfc4253), [RFC 2409](https://www.rfc-editor.org/rfc/rfc2409), [RFC 3526](https://www.rfc-editor.org/rfc/rfc3526), [RFC 5114](https://www.rfc-editor.org/rfc/rfc5114) and [RFC 7919](https://www.rfc-editor.org/rfc/rfc7919), for the sizes of the named Diffie-Hellman groups
+- [CycloneDX 1.6 JSON schema](https://cyclonedx.org/schema/bom-1.6.schema.json), for the bill of materials of the audit command
 - [What to Make of the NSA Advisory](https://words.filippo.io/nsa-advisory/), Filippo Valsorda, 2 December 2026. A secondary source: it quotes the NSA advisory that the inventory rules follow, which we have not read
 
 ## API stability

@@ -3,7 +3,9 @@
 // Usage: dart run cnsa:audit [options] [paths]
 
 import 'dart:io';
+import 'dart:math';
 
+import 'package:cnsa/src/audit/cbom.dart';
 import 'package:cnsa/src/audit/inventory.dart';
 import 'package:cnsa/src/audit/options.dart';
 import 'package:cnsa/src/audit/pubspec.dart';
@@ -51,6 +53,8 @@ void main(List<String> arguments) {
   }
   files.sort((a, b) => a.path.compareTo(b.path));
 
+  final wantsInventory =
+      options.inventory || options.format == AuditFormat.cyclonedx;
   final findings = <AuditFinding>[];
   final sightings = <InventorySighting>[];
   for (final file in files) {
@@ -66,22 +70,28 @@ void main(List<String> arguments) {
       findings.addAll(scanPubspec(path, content));
     } else {
       findings.addAll(scanSource(path, content));
-      if (options.inventory) {
+      if (wantsInventory) {
         sightings.addAll(scanForInventory(path, content));
       }
     }
   }
 
+  final inventory = wantsInventory
+      ? buildInventory(findings, sightings: sightings)
+      : null;
   final report = AuditReport(
     findings: findings,
     filesScanned: files.length,
-    inventory: options.inventory
-        ? buildInventory(findings, sightings: sightings)
-        : null,
+    inventory: options.inventory ? inventory : null,
   );
   stdout.writeln(switch (options.format) {
     AuditFormat.text => report.toText(),
     AuditFormat.json => report.toJson(),
+    AuditFormat.cyclonedx => cycloneDxBom(
+      inventory!,
+      serialNumber: _randomUuid(),
+      timestamp: DateTime.now(),
+    ),
   });
   if (report.failsAt(options.failOn)) exitCode = 1;
 }
@@ -99,6 +109,20 @@ void _collectFiles(Directory directory, List<File> files) {
       files.add(entity);
     }
   }
+}
+
+/// A random UUID of version 4 (RFC 9562), for the serial number of a bill
+/// of materials.
+String _randomUuid() {
+  final random = Random.secure();
+  final bytes = [for (var i = 0; i < 16; i++) random.nextInt(256)];
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = [
+    for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0'),
+  ].join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
 /// The last segment of the path of [entity].

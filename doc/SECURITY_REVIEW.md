@@ -488,6 +488,10 @@ checksum. Both were narrowed, and the second run reported nothing in
 either code base. Those code bases hold little cryptography, so the run
 says something about false alarms and nothing about misses.
 
+The CycloneDX output of `--format=cyclonedx` holds the same inventory and
+has the same limits. A sample of it was checked against the CycloneDX 1.6
+JSON schema with a validator of our own, not with the CycloneDX tools.
+
 Next step: read the advisory and correct the rules and the README where
 they differ from it.
 

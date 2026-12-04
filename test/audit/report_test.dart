@@ -379,6 +379,10 @@ void main() {
         AuditFormat.text,
       );
       expect(
+        AuditOptions.parse(const ['--format=cyclonedx']).format,
+        AuditFormat.cyclonedx,
+      );
+      expect(
         AuditOptions.parse(const ['--fail-on=error']).failOn,
         AuditSeverity.error,
       );
@@ -420,6 +424,7 @@ void main() {
     test('documents itself', () {
       expect(AuditOptions.usage, contains('dart run cnsa:audit'));
       expect(AuditOptions.usage, contains('--inventory'));
+      expect(AuditOptions.usage, contains('cyclonedx'));
       final description = AuditOptions.describeRules();
       for (final rule in cnsaAuditRules) {
         expect(description, contains(rule.id));
