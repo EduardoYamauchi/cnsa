@@ -135,7 +135,7 @@ jobs:
           nm -n timing_check.debug > symbols.txt || true
           wc -l symbols.txt
           grep -n -i -E 'base64|sextet|rangeMask|inRange|atLeast' symbols.txt || true
-          grep -n -E ' (base64Decode|base64DecodeMultiplied|sextetMultiplied)$' symbols.txt | cut -d: -f1 | while read -r line; do
+          grep -n -E ' (_decodeSextet|_rangeMask|inRange|_inRange|_atLeast|atLeast|sextetMultiplied)$' symbols.txt | cut -d: -f1 | while read -r line; do
             start=$(sed -n "${line}p" symbols.txt | cut -d' ' -f1)
             stop=$(sed -n "$((line + 1))p" symbols.txt | cut -d' ' -f1)
             echo "=== $(sed -n "${line}p" symbols.txt) up to $stop"
