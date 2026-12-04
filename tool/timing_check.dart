@@ -916,14 +916,10 @@ List<TimingCase> buildPemDiagnosis() {
 
   Uint8List zeroKey() => Uint8List(dsaPrivateKeyLength);
   Uint8List randomKey() => randomBytes(dsaPrivateKeyLength);
-  Uint8List repeatedKey() =>
-      Uint8List(dsaPrivateKeyLength)..fillRange(0, dsaPrivateKeyLength, 0x55);
 
   final zeroA = pemTexts(zeroKey);
-  final zeroB = pemTexts(zeroKey);
   final randomA = pemTexts(randomKey);
   final randomB = pemTexts(randomKey);
-  final repeated = pemTexts(repeatedKey);
 
   var text = '';
 
@@ -955,12 +951,17 @@ List<TimingCase> buildPemDiagnosis() {
   );
 
   int decode(String pem) => pemDecode(label, pem)[1];
-  int armor(String pem) => pemBody(label, pem).codeUnitAt(40);
-  int base64(String body) => base64Decode(body)[1];
+  final zeroBodies = bodiesOf(zeroA);
+  final randomBodies = bodiesOf(randomA);
 
-  // Strings that are kept, to see whether a fresh allocation matters.
-  final keptZero = [for (final units in zeroA) String.fromCharCodes(units)];
-  final keptRandom = [for (final units in randomA) String.fromCharCodes(units)];
+  TimingCase onBody(String name, int Function(String) operation) => rebuilt(
+    name,
+    'all-zero key',
+    'random keys',
+    zeroBodies,
+    randomBodies,
+    operation,
+  );
 
   return [
     rebuilt(
@@ -979,62 +980,154 @@ List<TimingCase> buildPemDiagnosis() {
       randomB,
       decode,
     ),
-    rebuilt(
-      'PEM decoding, null case with all-zero keys',
-      'all-zero key',
-      'other copies of the all-zero key',
-      zeroA,
-      zeroB,
-      decode,
+    onBody('Base64 decoding of the package', (body) => base64Decode(body)[1]),
+    onBody('Reading the characters and nothing else', readOnly),
+    onBody('Sextets with multiplications, no output', sextetsMultiplied),
+    onBody('Sextets with masks, no output', sextetsMasked),
+    onBody('Sextets by subtraction, no output', sextetsSubtracted),
+    onBody('Decoding with masks', (body) => decodeWith(body, sextetMasked)[1]),
+    onBody(
+      'Decoding by subtraction',
+      (body) => decodeWith(body, sextetSubtracted)[1],
     ),
-    rebuilt(
-      'PEM decoding of a key of one repeated byte',
-      'key of bytes 0x55',
-      'random keys',
-      repeated,
-      randomA,
-      decode,
-    ),
-    rebuilt(
-      'PEM armor removal alone',
-      'all-zero key',
-      'random keys',
-      zeroA,
-      randomA,
-      armor,
-    ),
-    rebuilt(
-      'Base64 decoding alone',
-      'all-zero key',
-      'random keys',
-      bodiesOf(zeroA),
-      bodiesOf(randomA),
-      base64,
-    ),
-    TimingCase(
-      'PEM decoding of texts that are kept',
-      classA: 'all-zero key',
-      classB: 'random keys',
-      samples: 20000,
-      prepare: (inputClass) {
-        final index = random.nextInt(poolSize);
-        text = inputClass == 0 ? keptZero[index] : keptRandom[index];
-      },
-      run: () {
-        for (var round = 0; round < 4; round++) {
-          sink ^= decode(text);
-        }
-      },
-    ),
-    rebuilt(
-      'PEM decoding, again',
-      'all-zero key',
-      'random keys',
-      zeroA,
-      randomA,
-      decode,
+    onBody(
+      'Decoding with multiplications, a copy of the package',
+      (body) => decodeWith(body, sextetMultiplied)[1],
     ),
   ];
+}
+
+/// 1 if [value] is at least [bound], else 0, for values from 0 to 255.
+int atLeast(int value, int bound) => (value + 256 - bound) >> 8;
+
+/// 1 if [low] <= [value] <= [high], else 0, for values from 0 to 255.
+int inRange(int value, int low, int high) =>
+    atLeast(value, low) & atLeast(high, value);
+
+/// The sextet decoder of the package: each range contributes its value
+/// times a 0 or 1.
+int sextetMultiplied(int unit) {
+  final upper = inRange(unit, 0x41, 0x5a);
+  final lower = inRange(unit, 0x61, 0x7a);
+  final digit = inRange(unit, 0x30, 0x39);
+  final plus = inRange(unit, 0x2b, 0x2b);
+  final slash = inRange(unit, 0x2f, 0x2f);
+  final value =
+      upper * (unit - 0x41) +
+      lower * (unit - 0x61 + 26) +
+      digit * (unit - 0x30 + 52) +
+      plus * 62 +
+      slash * 63;
+  final valid = upper + lower + digit + plus + slash;
+  return value + (1 - valid) * 64;
+}
+
+/// 0xff if [low] <= [value] <= [high], else 0.
+int rangeMask(int value, int low, int high) {
+  final bit = inRange(value, low, high);
+  return (bit << 8) - bit;
+}
+
+/// The same mapping with a mask for each range and no multiplication.
+int sextetMasked(int unit) {
+  final upper = rangeMask(unit, 0x41, 0x5a);
+  final lower = rangeMask(unit, 0x61, 0x7a);
+  final digit = rangeMask(unit, 0x30, 0x39);
+  final plus = rangeMask(unit, 0x2b, 0x2b);
+  final slash = rangeMask(unit, 0x2f, 0x2f);
+  final value =
+      (upper & (unit - 0x41)) |
+      (lower & (unit - 0x61 + 26)) |
+      (digit & (unit - 0x30 + 52)) |
+      (plus & 62) |
+      (slash & 63);
+  final valid = (upper | lower | digit | plus | slash) & 1;
+  return value + ((valid ^ 1) << 6);
+}
+
+/// The same mapping as one running offset: start from the value an upper
+/// case letter would have and correct it at each boundary of the alphabet.
+int sextetSubtracted(int unit) {
+  final upper = inRange(unit, 0x41, 0x5a);
+  final lower = inRange(unit, 0x61, 0x7a);
+  final digit = inRange(unit, 0x30, 0x39);
+  final plus = inRange(unit, 0x2b, 0x2b);
+  final slash = inRange(unit, 0x2f, 0x2f);
+  final valid = upper | lower | digit | plus | slash;
+  var value = unit - 0x41;
+  value -= (lower << 2) + (lower << 1); // - 6 for lower case letters
+  value += (digit << 6) + (digit << 2) + digit; // + 69 for digits
+  value += (plus << 6) + (plus << 4) + (plus << 2); // + 84 for '+'
+  value += (slash << 6) + (slash << 4) + slash; // + 81 for '/'
+  return (value & ((valid << 6) - valid)) + ((valid ^ 1) << 6);
+}
+
+int readOnly(String body) {
+  var sum = 0;
+  for (var i = 0; i < body.length; i++) {
+    sum ^= body.codeUnitAt(i);
+  }
+  return sum;
+}
+
+int sextetsMultiplied(String body) {
+  var sum = 0;
+  for (var i = 0; i < body.length; i++) {
+    sum |= sextetMultiplied(body.codeUnitAt(i) & 0x7f);
+  }
+  return sum;
+}
+
+int sextetsMasked(String body) {
+  var sum = 0;
+  for (var i = 0; i < body.length; i++) {
+    sum |= sextetMasked(body.codeUnitAt(i) & 0x7f);
+  }
+  return sum;
+}
+
+int sextetsSubtracted(String body) {
+  var sum = 0;
+  for (var i = 0; i < body.length; i++) {
+    sum |= sextetSubtracted(body.codeUnitAt(i) & 0x7f);
+  }
+  return sum;
+}
+
+/// The decoding loop of the package with the sextet decoder as a parameter.
+Uint8List decodeWith(String text, int Function(int) decodeSextet) {
+  final length = text.length;
+  var paddingCount = 0;
+  if (text.codeUnitAt(length - 1) == 0x3d) paddingCount++;
+  if (text.codeUnitAt(length - 2) == 0x3d) paddingCount++;
+  final characterCount = length - paddingCount;
+
+  final output = Uint8List((length >> 2) * 3 - paddingCount);
+  var invalid = 0;
+  var position = 0;
+  for (var i = 0; i < length; i += 4) {
+    var group = 0;
+    for (var j = 0; j < 4; j++) {
+      var sextet = 0;
+      if (i + j < characterCount) {
+        final unit = text.codeUnitAt(i + j);
+        invalid |= unit >> 7;
+        final decoded = decodeSextet(unit & 0x7f);
+        invalid |= decoded >> 6;
+        sextet = decoded & 0x3f;
+      }
+      group = (group << 6) | sextet;
+    }
+    if (position < output.length) output[position++] = group >> 16;
+    if (position < output.length) output[position++] = (group >> 8) & 0xff;
+    if (position < output.length) {
+      output[position++] = group & 0xff;
+    } else {
+      invalid |= group & (paddingCount == 2 ? 0xffff : 0xff);
+    }
+  }
+  if (invalid != 0) throw const FormatException('Not valid Base64');
+  return output;
 }
 
 void main(List<String> arguments) {
