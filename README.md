@@ -586,7 +586,7 @@ it is not sufficient.
 
 These are facts you can check. Each one links to its evidence.
 
-![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 20 operations, decoders fuzzed with 40,000 inputs, 15 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
+![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 20 operations, decoders fuzzed with 40,000 inputs, 16 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
 
 | Signal | What it means | Evidence |
 | --- | --- | --- |

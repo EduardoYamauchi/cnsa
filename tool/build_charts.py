@@ -352,7 +352,7 @@ CHECKED = [
     "Same bytes on Dart VM, JavaScript, WebAssembly, iOS simulator, Android emulator",
     "No division and no table index on secrets, enforced by tests",
     "Releases published from CI with OIDC and a manual approval",
-    "Public risk register, 15 risks tracked",
+    "Public risk register, 16 risks tracked",
 ]
 
 NOT_YET = [
