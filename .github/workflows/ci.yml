@@ -118,6 +118,30 @@ jobs:
       - run: lscpu | grep -E 'Model name|^CPU\(s\)'
       - run: ./timing_check --diagnose-pem
 
+  # Temporary, for risk R-15: prints the x64 machine code of the two Base64
+  # decoders the diagnosis compares. Never fails the build.
+  timing-disassembly:
+    name: Machine code of the Base64 decoders for R-15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: dart compile aot-snapshot tool/timing_check.dart -o timing_check.aot -S timing_check.debug
+      - name: Disassemble
+        run: |
+          nm -n timing_check.debug > symbols.txt || true
+          wc -l symbols.txt
+          grep -n -i -E 'base64|sextet|rangeMask|inRange|atLeast' symbols.txt || true
+          grep -n -i 'base64Decode' symbols.txt | cut -d: -f1 | while read -r line; do
+            start=$(sed -n "${line}p" symbols.txt | cut -d' ' -f1)
+            stop=$(sed -n "$((line + 1))p" symbols.txt | cut -d' ' -f1)
+            echo "=== $(sed -n "${line}p" symbols.txt) up to $stop"
+            objdump -d --no-show-raw-insn --start-address="0x$start" --stop-address="0x$stop" timing_check.aot || true
+          done
+
   test:
     name: Test (Dart ${{ matrix.sdk }})
     runs-on: ubuntu-latest
