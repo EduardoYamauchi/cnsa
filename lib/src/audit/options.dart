@@ -7,6 +7,10 @@ enum AuditFormat {
 
   /// A JSON document, for tools.
   json,
+
+  /// The inventory as a CycloneDX bill of materials, for the tools that
+  /// read that format.
+  cyclonedx,
 }
 
 /// What the user asked the audit command to do.
@@ -45,6 +49,8 @@ final class AuditOptions {
           format = AuditFormat.text;
         case '--format=json':
           format = AuditFormat.json;
+        case '--format=cyclonedx':
+          format = AuditFormat.cyclonedx;
         case '--fail-on=note':
           failOn = AuditSeverity.note;
         case '--fail-on=warning':
@@ -101,7 +107,10 @@ Paths are files or directories. The default is the current directory. In a
 directory the audit reads every .dart file and every pubspec.yaml.
 
 Options:
-  --format=text|json            Output format. Default: text.
+  --format=text|json|cyclonedx  Output format. Default: text. cyclonedx
+                                prints the inventory, and only the
+                                inventory, as a CycloneDX 1.6 bill of
+                                materials.
   --fail-on=note|warning|error|never
                                 Lowest severity that gives exit code 1.
                                 Default: warning.

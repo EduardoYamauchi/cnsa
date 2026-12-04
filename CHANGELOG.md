@@ -16,6 +16,10 @@ Added:
   lists ML-KEM-1024, ML-DSA-87, LMS and XMSS, which are not findings. In
   JSON the list is the new field `inventory`, present only with the option.
   The other fields are unchanged and `schemaVersion` stays 1.
+- `dart run cnsa:audit --format=cyclonedx` prints that list as a CycloneDX
+  1.6 bill of materials with one `cryptographic-asset` component for each
+  algorithm (a CBOM). A sample was checked against the CycloneDX JSON
+  schema with a validator of our own, not with the CycloneDX tools.
 - Six audit rules for classical public-key algorithms that were outside
   CNSA 1.0 already, all warnings: `other-curve` (a named elliptic curve
   other than P-384 and P-521), `eddsa`, `dsa`, `dh-short-group` (a named

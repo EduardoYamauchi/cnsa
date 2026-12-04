@@ -129,6 +129,8 @@ final class Sha512 extends Sha2
   static const int length = 64
 
 audit command, dart run cnsa:audit
+  cyclonedx specVersion 1.6
+  format cyclonedx
   format json
   format text
   inventory use key-establishment

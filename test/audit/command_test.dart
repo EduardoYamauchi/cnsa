@@ -179,6 +179,52 @@ void main() {
       expect(decoded..remove('inventory'), withoutInventory);
     });
 
+    test('prints the inventory as a CycloneDX bill of materials', () {
+      write(
+        'lib/legacy.dart',
+        'final a = X25519();\n'
+            'final k = MlKem1024.generateKeyPair();\n'
+            'final d = md5;\n',
+      );
+
+      final result = audit(['--format=cyclonedx', project.path]);
+      expect(result.exitCode, 1);
+      final bom = jsonDecode(result.stdout as String) as Map<String, Object?>;
+      expect(bom['bomFormat'], 'CycloneDX');
+      expect(bom['specVersion'], '1.6');
+      expect(
+        bom['serialNumber'],
+        matches(
+          r'^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-'
+          r'[0-9a-f]{12}$',
+        ),
+      );
+      expect(
+        DateTime.parse(
+          (bom['metadata']! as Map<String, Object?>)['timestamp']! as String,
+        ).isUtc,
+        isTrue,
+      );
+      expect(
+        [
+          for (final component in bom['components']! as List<Object?>)
+            (component! as Map<String, Object?>)['name'],
+        ],
+        ['ML-KEM-1024', 'X25519'],
+      );
+
+      final second = audit(['--format=cyclonedx', project.path]);
+      expect(
+        (jsonDecode(second.stdout as String)
+            as Map<String, Object?>)['serialNumber'],
+        isNot(bom['serialNumber']),
+      );
+      expect(
+        audit(['--format=cyclonedx', '--fail-on=never', project.path]).exitCode,
+        0,
+      );
+    });
+
     test('prints help and the rule list', () {
       final help = audit(['--help']);
       expect(help.exitCode, 0);

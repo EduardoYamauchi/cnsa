@@ -22,6 +22,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cnsa/src/audit/cbom.dart';
 import 'package:cnsa/src/audit/inventory.dart';
 import 'package:cnsa/src/audit/options.dart';
 import 'package:cnsa/src/audit/report.dart';
@@ -133,6 +134,7 @@ String describeAuditInterface() {
   final location = _first(entry['locations']);
 
   final lines = [
+    'cyclonedx specVersion $cycloneDxSpecVersion',
     for (final format in AuditFormat.values) 'format ${format.name}',
     for (final use in CryptoUse.values) 'inventory use ${use.jsonName}',
     'json finding: ${finding.keys.join(' ')}',
