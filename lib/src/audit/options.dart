@@ -18,6 +18,7 @@ final class AuditOptions {
     this.failOn = AuditSeverity.warning,
     this.showHelp = false,
     this.listRules = false,
+    this.inventory = false,
   });
 
   /// Parses command line [arguments].
@@ -30,6 +31,7 @@ final class AuditOptions {
     AuditSeverity? failOn = AuditSeverity.warning;
     var showHelp = false;
     var listRules = false;
+    var inventory = false;
 
     for (final argument in arguments) {
       switch (argument) {
@@ -37,6 +39,8 @@ final class AuditOptions {
           showHelp = true;
         case '--list-rules':
           listRules = true;
+        case '--inventory':
+          inventory = true;
         case '--format=text':
           format = AuditFormat.text;
         case '--format=json':
@@ -63,6 +67,7 @@ final class AuditOptions {
       failOn: failOn,
       showHelp: showHelp,
       listRules: listRules,
+      inventory: inventory,
     );
   }
 
@@ -82,6 +87,9 @@ final class AuditOptions {
   /// Whether to print the rules and stop.
   final bool listRules;
 
+  /// Whether to add the inventory of public-key algorithms to the report.
+  final bool inventory;
+
   /// The text printed for `--help`.
   static const String usage = '''
 Finds cryptographic algorithms outside CNSA 2.0 in Dart source code and
@@ -97,6 +105,11 @@ Options:
   --fail-on=note|warning|error|never
                                 Lowest severity that gives exit code 1.
                                 Default: warning.
+  --inventory                   Add the inventory of public-key algorithms:
+                                which ones the files name for key
+                                establishment and for signatures, how
+                                often and where. In JSON it is the field
+                                "inventory".
   --list-rules                  Print the rules and exit.
   -h, --help                    Print this text and exit.
 
@@ -112,7 +125,12 @@ The audit reads names in code and string literals. It skips comments. In
 pubspec.yaml it reads dependencies and dependency_overrides, not
 dev_dependencies and not the packages those dependencies bring in. A note
 never changes the exit code. A finding is a place to review, not proof of a
-problem, and a clean report does not prove that a project is compliant.''';
+problem, and a clean report does not prove that a project is compliant.
+
+The inventory also lists the CNSA 2.0 algorithms it sees, which are not
+findings. It leaves out what an ignore comment silences. It records names,
+so it misses certificates, keys in files and whatever the source does not
+name.''';
 
   /// The text printed for `--list-rules`.
   static String describeRules() {

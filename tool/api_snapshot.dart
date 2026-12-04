@@ -22,6 +22,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cnsa/src/audit/inventory.dart';
 import 'package:cnsa/src/audit/options.dart';
 import 'package:cnsa/src/audit/report.dart';
 import 'package:cnsa/src/audit/rules.dart';
@@ -93,27 +94,52 @@ String describePublicApi({String root = '.'}) {
 
 /// Describes what a script that runs `dart run cnsa:audit` depends on: the
 /// identifiers and severities of the rules, the names of the severities and
-/// formats, and the fields of the JSON report.
+/// formats, and the fields of the JSON report, without and with the
+/// inventory that `--inventory` adds.
 String describeAuditInterface() {
   final rules = [...cnsaAuditRules, ...cnsaDependencyRules];
-  final sample = AuditReport(
-    findings: [
-      AuditFinding(
-        rule: rules.first,
-        path: 'lib/a.dart',
-        line: 1,
-        column: 1,
-        match: 'a',
-      ),
-    ],
-    filesScanned: 1,
+  final findings = [
+    AuditFinding(
+      rule: rules.first,
+      path: 'lib/a.dart',
+      line: 1,
+      column: 1,
+      match: 'a',
+    ),
+  ];
+  final report = _decode(AuditReport(findings: findings, filesScanned: 1));
+  final finding = _first(report['findings']);
+
+  // The inventory needs a finding about a public-key algorithm. The next
+  // line names one on purpose. cnsa-audit: ignore
+  const publicKeyRule = 'ecdsa';
+  final publicKey = [
+    AuditFinding(
+      rule: rules.firstWhere((rule) => rule.id == publicKeyRule),
+      path: 'lib/a.dart',
+      line: 1,
+      column: 1,
+      match: publicKeyRule,
+    ),
+  ];
+  final withInventory = _decode(
+    AuditReport(
+      findings: publicKey,
+      filesScanned: 1,
+      inventory: buildInventory(publicKey),
+    ),
   );
-  final report = jsonDecode(sample.toJson()) as Map<String, Object?>;
-  final finding = (report['findings']! as List<Object?>).first;
+  final entry = _first(withInventory['inventory']);
+  final location = _first(entry['locations']);
+
   final lines = [
     for (final format in AuditFormat.values) 'format ${format.name}',
-    'json finding: ${(finding! as Map<String, Object?>).keys.join(' ')}',
+    for (final use in CryptoUse.values) 'inventory use ${use.jsonName}',
+    'json finding: ${finding.keys.join(' ')}',
+    'json inventory entry: ${entry.keys.join(' ')}',
+    'json inventory location: ${location.keys.join(' ')}',
     'json report: ${report.keys.join(' ')}',
+    'json report with --inventory: ${withInventory.keys.join(' ')}',
     'json schemaVersion ${AuditReport.jsonSchemaVersion}',
     for (final rule in rules) 'rule ${rule.id} ${rule.severity.name}',
     for (final severity in AuditSeverity.values) 'severity ${severity.name}',
@@ -124,6 +150,12 @@ String describeAuditInterface() {
     '',
   ].join('\n');
 }
+
+Map<String, Object?> _decode(AuditReport report) =>
+    jsonDecode(report.toJson()) as Map<String, Object?>;
+
+Map<String, Object?> _first(Object? list) =>
+    (list! as List<Object?>).first! as Map<String, Object?>;
 
 /// Describes the public declarations of the Dart [sources].
 String describeSources(List<String> sources) {

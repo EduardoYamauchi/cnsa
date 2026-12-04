@@ -1,15 +1,28 @@
 import 'dart:convert';
 
+import 'inventory.dart';
 import 'rules.dart';
 import 'scanner.dart';
 
 /// The outcome of auditing a set of files.
 final class AuditReport {
   /// Creates a report from the [findings] in [filesScanned] files.
-  AuditReport({required this.findings, required this.filesScanned});
+  ///
+  /// With an [inventory], [toText] and [toJson] also list the public-key
+  /// algorithms of the project. Without one they print what version 1.0.0
+  /// printed.
+  AuditReport({
+    required this.findings,
+    required this.filesScanned,
+    this.inventory,
+  });
 
   /// Everything the rules matched.
   final List<AuditFinding> findings;
+
+  /// The public-key algorithms of the project, from [buildInventory], or
+  /// `null` when the inventory was not asked for.
+  final List<InventoryEntry>? inventory;
 
   /// Number of files that were read.
   final int filesScanned;
@@ -47,8 +60,45 @@ final class AuditReport {
       );
     }
     if (findings.isNotEmpty) buffer.writeln();
+    final inventory = this.inventory;
+    if (inventory != null) _writeInventory(buffer, inventory);
     buffer.write(_summary());
     return buffer.toString();
+  }
+
+  /// Writes the [inventory] as text: a group for each use, an algorithm
+  /// with its count on one line, then its places.
+  static void _writeInventory(
+    StringBuffer buffer,
+    List<InventoryEntry> inventory,
+  ) {
+    buffer.writeln('Inventory of public-key algorithms');
+    if (inventory.isEmpty) {
+      buffer
+        ..writeln()
+        ..writeln('No public-key algorithm is named in the files.');
+    }
+    CryptoUse? group;
+    for (final entry in inventory) {
+      if (entry.use != group) {
+        group = entry.use;
+        buffer
+          ..writeln()
+          ..writeln(entry.use.heading);
+      }
+      final places = entry.count == 1 ? '1 place' : '${entry.count} places';
+      final status = entry.inCnsa2
+          ? 'part of CNSA 2.0'
+          : 'outside CNSA 2.0 (${entry.rules.join(', ')})';
+      buffer.writeln('  ${entry.algorithm}  $places  $status');
+      for (final location in entry.locations) {
+        buffer.writeln(
+          '    ${location.path}:${location.line}:${location.column}  '
+          '${location.match}',
+        );
+      }
+    }
+    buffer.writeln();
   }
 
   /// Version of the layout of [toJson].
@@ -60,7 +110,9 @@ final class AuditReport {
 
   /// Renders the report as JSON for other tools.
   ///
-  /// The first field, `schemaVersion`, is [jsonSchemaVersion].
+  /// The first field, `schemaVersion`, is [jsonSchemaVersion]. The last
+  /// field, `inventory`, is present only when the report has an
+  /// [inventory].
   String toJson() => const JsonEncoder.withIndent('  ').convert({
     'schemaVersion': jsonSchemaVersion,
     'filesScanned': filesScanned,
@@ -80,6 +132,26 @@ final class AuditReport {
           'advice': finding.rule.advice,
         },
     ],
+    if (inventory case final inventory?)
+      'inventory': [
+        for (final entry in inventory)
+          {
+            'algorithm': entry.algorithm,
+            'use': entry.use.jsonName,
+            'inCnsa2': entry.inCnsa2,
+            'rules': entry.rules,
+            'count': entry.count,
+            'locations': [
+              for (final location in entry.locations)
+                {
+                  'file': location.path,
+                  'line': location.line,
+                  'column': location.column,
+                  'match': location.match,
+                },
+            ],
+          },
+      ],
   });
 
   String _summary() {

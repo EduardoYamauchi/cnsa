@@ -4,6 +4,7 @@
 
 import 'dart:io';
 
+import 'package:cnsa/src/audit/inventory.dart';
 import 'package:cnsa/src/audit/options.dart';
 import 'package:cnsa/src/audit/pubspec.dart';
 import 'package:cnsa/src/audit/report.dart';
@@ -51,6 +52,7 @@ void main(List<String> arguments) {
   files.sort((a, b) => a.path.compareTo(b.path));
 
   final findings = <AuditFinding>[];
+  final sightings = <InventorySighting>[];
   for (final file in files) {
     final String content;
     try {
@@ -60,14 +62,23 @@ void main(List<String> arguments) {
       continue;
     }
     final path = _displayPath(file.path);
-    findings.addAll(
-      _name(file) == pubspecFileName
-          ? scanPubspec(path, content)
-          : scanSource(path, content),
-    );
+    if (_name(file) == pubspecFileName) {
+      findings.addAll(scanPubspec(path, content));
+    } else {
+      findings.addAll(scanSource(path, content));
+      if (options.inventory) {
+        sightings.addAll(scanForInventory(path, content));
+      }
+    }
   }
 
-  final report = AuditReport(findings: findings, filesScanned: files.length);
+  final report = AuditReport(
+    findings: findings,
+    filesScanned: files.length,
+    inventory: options.inventory
+        ? buildInventory(findings, sightings: sightings)
+        : null,
+  );
   stdout.writeln(switch (options.format) {
     AuditFormat.text => report.toText(),
     AuditFormat.json => report.toJson(),

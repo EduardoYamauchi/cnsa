@@ -127,6 +127,58 @@ void main() {
       expect(singleFile.stdout, contains('1 note in 1 file.'));
     });
 
+    test('adds the inventory on request', () {
+      write(
+        'lib/legacy.dart',
+        'final a = X25519();\n'
+            'final k = MlKem1024.generateKeyPair();\n',
+      );
+      write('pubspec.yaml', 'dependencies:\n  ed25519_edwards: any\n');
+
+      final plain = audit([project.path]);
+      expect(plain.exitCode, 1);
+      expect(plain.stdout, isNot(contains('Inventory')));
+
+      final text = audit(['--inventory', project.path]);
+      expect(text.exitCode, 1);
+      expect(text.stdout, contains('Inventory of public-key algorithms'));
+      expect(
+        text.stdout,
+        contains('  ML-KEM-1024  1 place  part of CNSA 2.0\n'),
+      );
+      expect(
+        text.stdout,
+        contains(
+          '  X25519  1 place  outside CNSA 2.0 (curve25519, other-curve)',
+        ),
+      );
+      expect(
+        text.stdout,
+        contains(
+          '  Ed25519  1 place  outside CNSA 2.0 (dependency-outside-suite)',
+        ),
+      );
+      expect(text.stdout, contains('0 errors and 3 warnings in 2 files.'));
+
+      final json = audit(['--inventory', '--format=json', project.path]);
+      expect(json.exitCode, 1);
+      final decoded = jsonDecode(json.stdout as String) as Map<String, Object?>;
+      expect(decoded['warnings'], 3);
+      expect(
+        [
+          for (final entry in decoded['inventory']! as List<Object?>)
+            (entry! as Map<String, Object?>)['algorithm'],
+        ],
+        ['ML-KEM-1024', 'X25519', 'Ed25519'],
+      );
+
+      final withoutInventory =
+          jsonDecode(audit(['--format=json', project.path]).stdout as String)
+              as Map<String, Object?>;
+      expect(withoutInventory.containsKey('inventory'), isFalse);
+      expect(decoded..remove('inventory'), withoutInventory);
+    });
+
     test('prints help and the rule list', () {
       final help = audit(['--help']);
       expect(help.exitCode, 0);
