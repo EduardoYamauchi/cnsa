@@ -28,9 +28,11 @@
 //
 //   ./timing_check --diagnose-pem
 //
-// runs a set of cases that take PEM decoding apart instead, to find out
-// where the difference of risk R-15 in doc/SECURITY_REVIEW.md comes from.
-// That mode always exits with 0.
+// runs the cases of risk R-15 in doc/SECURITY_REVIEW.md instead: PEM
+// decoding of a private key, a null case, Base64 decoding of the package
+// and the Base64 decoder the package had up to version 1.0.0. The last one
+// is expected to be flagged on some x64 processors. That mode always exits
+// with 0.
 
 import 'dart:io';
 import 'dart:math';
@@ -673,8 +675,8 @@ List<TimingCase> buildCases() {
   // so that both classes read a string that was just allocated. Each class
   // has 32 source texts of its own, so both rebuild from memory that is laid
   // out the same way and only the content differs. Shared Linux x64 runners
-  // flag this case, and did so with a single source for the all-zero key
-  // too. The cause is not identified: see R-15 in doc/SECURITY_REVIEW.md.
+  // flagged this case with the Base64 decoder of version 1.0.0, which
+  // multiplied by 0 or 1. See R-15 in doc/SECURITY_REVIEW.md.
   {
     const label = 'PRIVATE KEY';
     final zeroTexts = [

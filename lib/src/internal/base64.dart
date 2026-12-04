@@ -88,21 +88,27 @@ int _encodeSextet(int value) {
   // Start in the range of 'A' and move to the next alphabet range each time
   // the value passes a boundary.
   var character = value + 0x41;
-  character += _atLeast(value, 26) * 6;
-  character -= _atLeast(value, 52) * 75;
-  character -= _atLeast(value, 62) * 15;
-  character += _atLeast(value, 63) * 3;
+  character += _atLeastMask(value, 26) & 6;
+  character -= _atLeastMask(value, 52) & 75;
+  character -= _atLeastMask(value, 62) & 15;
+  character += _atLeastMask(value, 63) & 3;
   return character;
+}
+
+/// 0xff if [value] is at least [bound], else 0, for values from 0 to 255.
+int _atLeastMask(int value, int bound) {
+  final bit = _atLeast(value, bound);
+  return (bit << 8) - bit;
 }
 
 /// The value of the Base64 character [unit], below 128, or 64 if it is not
 /// part of the alphabet.
 ///
 /// Each range of the alphabet gets a mask of 0xff or 0, and the masks select
-/// the value. An earlier version multiplied each value by 0 or 1. Its result
-/// was the same, but on two AMD processors the time of decoding a key file
-/// depended on the key. With masks the measurement finds no difference. See
-/// risk R-15 in doc/SECURITY_REVIEW.md.
+/// the value. Up to version 1.0.0 each value was multiplied by 0 or 1. The
+/// result was the same, but on three x64 processor models the time of
+/// decoding a key file depended on the key. With masks the measurement finds
+/// no such difference. See risk R-15 in doc/SECURITY_REVIEW.md.
 int _decodeSextet(int unit) {
   final upper = _rangeMask(unit, 0x41, 0x5a);
   final lower = _rangeMask(unit, 0x61, 0x7a);

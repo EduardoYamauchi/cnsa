@@ -594,7 +594,7 @@ These are facts you can check. Each one links to its evidence.
 | NIST CAVP vectors | All 750 AES-256-GCM cases with a 96-bit nonce and a 128-bit tag pass | [`test/cavp`](test/cavp), run on every commit |
 | Project Wycheproof | All 1052 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
 | Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
-| Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 20 operations on an Apple M2 Max. ML-DSA key generation varies with the seed, as FIPS 204 specifies. On Linux x64 runners one of the 20, PEM decoding of a private key, was flagged with the Base64 decoder of 1.0.0. With the decoder of 1.1.0 it was flagged once in 31 measurements | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
+| Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 20 operations on an Apple M2 Max. ML-DSA key generation varies with the seed, as FIPS 204 specifies. On Linux x64 runners one of the 20, PEM decoding of a private key, was flagged with the Base64 decoder of 1.0.0. With the decoder of 1.1.0 it was flagged once in 35 measurements | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
 | Fuzzing | About 40,000 damaged inputs reach the decoders on every commit, and none gets an undocumented reaction | [`test/fuzz`](test/fuzz), [Fuzzing](doc/SECURITY_REVIEW.md#fuzzing) |
 | Phones | A Flutter app runs 25 checks on an iOS simulator and an Android emulator, the self-test of the package among them. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
@@ -668,16 +668,19 @@ says what that reveals as far as we can tell, and what is not confirmed.
 The limits of this evidence:
 
 - The table is one processor and one compiler. CI repeats the check on
-  shared Linux x64 runners as an informational job, and there it does not
-  agree. With the Base64 decoder of 1.0.0, PEM decoding of a private key
-  was flagged in 7 runs out of 10, with the all-zero key about 0.37% slower
-  on one processor model and about 0.21% faster on another. The code has no
-  branch on the key. Version 1.1.0 replaced the multiplications of that
-  decoder with masks, and since then PEM decoding was flagged once in 31
-  measurements. We have not found the cause of either.
-  [R-15](doc/SECURITY_REVIEW.md#r-15-pem-decoding-of-a-private-key-is-flagged-by-the-timing-check-on-linux-x64)
-  has the ten runs. Nothing was measured under the JIT, in a browser or on
-  a phone.
+  shared Linux x64 runners as an informational job, and with version 1.0.0
+  it did not agree: PEM decoding of a private key was flagged in 7 runs
+  out of 10, with the all-zero key about 0.37% slower on one processor
+  model and about 0.21% faster on another. The difference was in the
+  Base64 decoder, which multiplied by 0 or 1. Version 1.1.0 selects with
+  masks. In 30 measurements on six processor models the decoder of 1.0.0
+  was flagged 19 times. With the one of 1.1.0 Base64 decoding was flagged
+  once and PEM decoding once, on different runners, and neither repeated.
+  The compiled code has no branch on the key in either version, and we
+  have not identified what the processor does differently.
+  [R-15](doc/SECURITY_REVIEW.md#r-15-pem-decoding-of-a-private-key-took-a-time-that-depended-on-the-key-on-x64)
+  has every run. Nothing was measured under the JIT, in a browser or on a
+  phone.
 - Passing does not prove constant time. It says this number of samples could
   not tell the classes apart.
 - ML-DSA-87 signing as a whole is not covered. Its rejection loop runs a

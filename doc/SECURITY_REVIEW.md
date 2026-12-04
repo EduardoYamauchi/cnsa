@@ -24,7 +24,7 @@ Last updated: 2026-12-04, for version 1.1.0.
 | Tampering | Every single-byte change to an AES-GCM message, sampled changes to ML-DSA signatures and ML-KEM ciphertexts | Rejected or implicitly rejected |
 | Fuzzing | About 40,000 damaged inputs per run on three platforms, and runs of 1.5 and 1.6 million: DER, PEM, Base64, key files, raw keys, ciphertexts, signatures, LMS keys | No defect found. See [Fuzzing](#fuzzing) |
 | Division-free arithmetic | Compared with `%` and `~/` on every input of the ML-KEM reduction, around every multiple of q for the ML-DSA reduction, and on every residue for the ML-DSA rounding functions. A test scans the lattice code for both operators | All pass |
-| Timing | A statistical test in the style of dudect on 20 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found on that machine. Key generation varies with the seed by design, see R-14. On Linux x64 runners PEM decoding of a private key was flagged with the Base64 decoder of 1.0.0 and once in 31 measurements with the one of 1.1.0, see R-15 and [Timing measurement](#timing-measurement) |
+| Timing | A statistical test in the style of dudect on 20 secret-dependent operations, ahead-of-time build, Apple M2 Max | No difference found on that machine. Key generation varies with the seed by design, see R-14. On Linux x64 runners PEM decoding of a private key was flagged with the Base64 decoder of 1.0.0 and once in 35 measurements with the one of 1.1.0, see R-15 and [Timing measurement](#timing-measurement) |
 | Self-test | `CnsaSelfTest.run()` gives a known answer to every algorithm on the device. Eight defects were planted in the library one at a time, among them a wrong hash constant, a tag that is not checked, no implicit rejection, a verification that accepts anything and a signing loop that keeps a rejected attempt | All eight reported by the self-test |
 | Line coverage | `lib/` | 99.8% |
 
@@ -109,7 +109,7 @@ it applies.
 | R-12 | Misuse of LMS outside this package | Medium | Mitigated by scope |
 | R-13 | Not tested on physical phones | Low | Open |
 | R-14 | Key generation time depends on the seed | Low | Open, follows the standards |
-| R-15 | PEM decoding of a private key is flagged by the timing check on Linux x64 | Low | Open, reduced in 1.1.0, cause not identified |
+| R-15 | PEM decoding of a private key took a time that depended on the key on x64 | Low | Open, reduced in 1.1.0, mechanism not identified |
 | R-16 | The inventory of the audit command reads names only and follows an advisory we have not read | Medium | Open, documented |
 
 ### R-01 Division by q on secret values
@@ -389,15 +389,22 @@ that is harder to review. Whether to do it is not decided.
 Key generation runs once per key, so an attacker gets one measurement per
 key and not one per message.
 
-### R-15 PEM decoding of a private key is flagged by the timing check on Linux x64
+### R-15 PEM decoding of a private key took a time that depended on the key on x64
+
+Status: open. Version 1.1.0 has a Base64 decoder that does not show the
+effect in the measurements below, and version 1.0.0 has the earlier one.
+What the processor does differently is not identified.
+
+#### What the timing check found
 
 The timing check compares decoding the PEM text of an all-zero private key
 with decoding the text of random keys. On the Apple M2 Max it finds no
 difference: |t| of 0.35, 0.54, 0.10 and 1.62 in four runs.
 
-The shared Linux x64 runners of CI give another answer. Ten runs of the
-informational job on 2026-12-03 and 2026-12-04, ahead-of-time build, Dart
-3.14.2. A positive difference means the all-zero key was slower.
+The shared Linux x64 runners of CI gave another answer with the decoder of
+1.0.0. Ten runs of the informational job on 2026-12-03 and 2026-12-04,
+ahead-of-time build, Dart 3.14.2. A positive difference means the all-zero
+key was slower.
 
 | Run | Processor | Difference | t | Verdict |
 | --- | --- | --- | --- | --- |
@@ -412,72 +419,132 @@ informational job on 2026-12-03 and 2026-12-04, ahead-of-time build, Dart
 | 9 | AMD EPYC 7763 | 0.386% | 25.48 | Flagged |
 | 10 | AMD EPYC 9V45 | 0.378% | 3.40 | No difference found |
 
-What the runs show:
+Runs 7 to 10 gave each class 32 source texts of its own. Before that the
+all-zero class had one and the random class 32. We thought that difference
+in memory layout could explain the flag. The result did not change, so
+that explanation did not hold. PEM encoding of the same keys showed
+nothing in the same ten runs, with |t| of 2.03 at most.
 
-- The difference comes in two sizes, about 0.37% slower and about 0.21%
-  faster. Where the processor was logged, the first is the EPYC 7763 and
-  the second the EPYC 9V74. Four runs with a logged processor are few, so
-  read that as a pattern and not as a rule.
-- Runs 7 to 10 gave each class 32 source texts of its own. Before that the
-  all-zero class had one and the random class 32. We thought that
-  difference in memory layout could explain the flag. The result did not
-  change, so that explanation did not hold.
-- PEM encoding of the same keys shows nothing in the same ten runs: |t| of
-  2.03 at most.
-- In the four runs with a negative difference, GHASH multiplication of an
-  all-zero block against random blocks has |t| between 3.1 and 6.5, and it
-  was flagged once, in run 8. In the other six runs it stays below 2.3.
-  ML-KEM forward NTT was flagged once, in run 2, with |t| of 5.4, and
-  stays below 2.2 in the other nine.
+Two other cases were flagged once each in those ten runs. GHASH
+multiplication of an all-zero block against random blocks was flagged in
+run 8, and in the four runs with a negative difference its |t| is between
+3.1 and 6.5, against 2.3 at most in the other six. ML-KEM forward NTT was
+flagged in run 2 with |t| of 5.4 and stays below 2.2 in the other nine.
 
-What is known about the code: `pemDecode` and `base64Decode` have no
-branch and no table index that depends on the characters of the key.
+#### Where the difference was
 
-What is not known:
+`./timing_check --diagnose-pem` takes the case apart. Two pushes ran it on
+six runners each.
 
-- The cause. We have not found out which part of decoding takes the time,
-  nor whether it comes from the compiled code, from the processor or from
-  the measurement on a shared machine.
-- Whether two real keys can be told apart. The test compares one extreme
-  key with random ones. It says the time depends on the content. It does
-  not say how much a random key differs from another.
+- A null case with random keys in both classes was never flagged, here or
+  later: 48 measurements, |t| of 1.76 at most. The method does not see a
+  difference where the content is of the same kind.
+- Removing the PEM armor alone showed nothing. Base64 decoding alone showed
+  the difference, and a larger one than PEM decoding as a whole.
+- A key of repeated 0x55 bytes was slower than random keys on the EPYC
+  7763 too, by 0.30%. On the EPYC 9V74 it differed by about -0.04%.
+- The sign and the size follow the processor model. The EPYC 7763 decoded
+  the all-zero key slower, the EPYC 9V74 decoded it faster, the EPYC 9V45
+  showed nothing.
+
+Up to 1.0.0 the decoder found the value of a character by multiplying the
+value of each range of the alphabet by 0 or 1 and adding the products. Two
+other ways to write the same mapping were measured next to it. One that
+corrects a running offset with shifts and additions was flagged on both
+processors as well, by less: 0.23% to 0.32% on the EPYC 7763 and -0.08%
+on the EPYC 9V74. One that builds a mask of 0xff or 0 for each range and
+selects with AND and OR was not flagged on any of the six runners.
+
+#### What changed in 1.1.0
+
+`base64Decode` selects with masks. Its results are the same for every
+input, and the Base64, PEM, key codec, fuzz and OpenSSL tests pass
+unchanged. Two more places multiplied a secret-dependent 0 or 1 by a
+constant and were changed the same way as a precaution: the Base64
+encoder, and the choice between the shared secret and the rejection value
+in ML-KEM decapsulation. Neither was ever flagged.
+
+#### Measurements after the change
+
+Five pushes on 2026-12-04 ran the diagnosis on six runners each. It
+measures Base64 decoding of the package and, in the same process, a copy
+of the decoder of 1.0.0. That gives 30 measurements on six processor
+models.
+
+| Processor | Runs | Decoder of 1.0.0 flagged | Its difference when flagged | Decoder with masks, largest \|t\| |
+| --- | --- | --- | --- | --- |
+| AMD EPYC 7763 | 8 | 6 | 0.53% to 0.56% in five runs, -0.70% in one | 1.88 |
+| AMD EPYC 9V74 | 12 | 11 | -0.29% to -0.35% | 1.59 in eleven runs, 8.64 in one |
+| AMD EPYC 9V45 | 5 | 0 | | 1.27 |
+| Intel Xeon Platinum 8370C | 2 | 2 | 0.20% and 0.24% | 2.13 |
+| Intel Xeon Platinum 8573C | 1 | 0 | | 0.67 |
+| Intel Xeon 6975P-C | 2 | 0 | | 0.75 |
+
+PEM decoding with the new decoder, in the same 30 measurements, has |t| of
+3.42 at most in 29 of them.
+
+Two measurements of the new decoder were flagged, and they are reported
+here as they are:
+
+- On one EPYC 9V74 runner Base64 decoding had t of 8.64 with a difference
+  of 1.445%. On the same runner and in the same process PEM decoding,
+  which calls the same function, had t of 0.30, and the decoder of 1.0.0
+  was not flagged either, the only time in twelve runs on that model.
+  Three of the EPYC 7763 runs show the same kind of picture for the old
+  decoder: a difference of -0.44% to -0.70% with |t| of 4.51 at most,
+  where the other five have about 0.55% with t above 34. That looks like
+  a disturbed run on a shared machine, which is a reading and not a
+  finding.
+- On one Xeon 8370C runner PEM decoding had t of 5.04 with a difference of
+  0.079%, while Base64 decoding had t of 2.13. The other run on that model
+  had t of 1.76. Two runs on that model are too few to say more.
+
+Neither flag repeated. We do not know whether they are the noise of a
+shared machine or a smaller dependence that is still there, so the risk
+stays open.
+
+The informational job itself ran the PEM decoding case five times after
+the change, twice on an EPYC 9V74: t of -0.76, 0.57, 0.35, -0.23 and
+-0.26.
+
+#### What the compiled code shows
+
+CI printed the x64 machine code of both decoders, built ahead of time with
+Dart 3.14.2. The function that maps a character has no jump that depends
+on the character in either version: its only conditional jump is the
+stack check. The loops around it jump on positions and lengths. Both
+versions call the same range test. The decoder of 1.0.0 then uses five
+64-bit `imul` instructions. The new one has none: it combines the masks
+with `and`, `or`, `xor`, `shl` and `sub`.
+
+#### What is not known
+
+- The mechanism. The multiplications are the difference we can see in the
+  compiled code, and replacing them removed the effect in the
+  measurements. That does not make them the cause. Two results speak
+  against a simple story: the variant with shifts and additions has no
+  multiplication in its source and was flagged too, and a copy of the
+  multiplying decoder that received the mapping as a function argument
+  was flagged on the EPYC 9V74 and not on the EPYC 7763. We found no
+  vendor document or study that says the time of `imul` depends on its
+  operands on these processors, and we did not measure the instruction on
+  its own. What the measurements support is narrower: the decoder with
+  masks does not show the effect where the decoder of 1.0.0 does.
+- Whether two real keys could be told apart with the decoder of 1.0.0. The
+  test compares one extreme key with random ones. It says the time
+  depended on the content. It does not say how much one random key differs
+  from another.
+- Other processors. Nothing was measured on Arm servers, in a browser or on
+  a phone. The Apple M2 Max never showed the effect.
 
 Decoding happens when a key file is loaded, once per load. An attacker
 needs to time that on the machine that loads the key. The severity is our
-assessment and it stays open until the cause is found.
+assessment.
 
-What changed in 1.1.0. Everything above describes the decoder of 1.0.0.
-A diagnosis mode of the tool, `--diagnose-pem`, timed Base64 decoding apart
-from the rest of PEM decoding, and the difference was in Base64 decoding.
-That decoder multiplied the value of each alphabet range by 0 or 1. The
-decoder of 1.1.0 selects the value with masks, and it returns and rejects
-the same texts.
-
-Five CI runs on 2026-12-04 measured the new decoder next to a copy of the
-earlier one, in the informational job and in up to six diagnosis jobs per
-run. Same build and same Dart version as the table above.
-
-| Measured | Measurements | Flagged |
-| --- | --- | --- |
-| PEM decoding with the decoder of 1.1.0 | 31 | 1, with t of 5.04, on an Intel Xeon Platinum 8370C |
-| Base64 decoding alone, decoder of 1.1.0 | 26 | 1, with t of 8.64, on an AMD EPYC 9V74 |
-| Base64 decoding alone, decoder of 1.0.0 | 26 | 16 |
-
-The decoder of 1.0.0 was flagged on the AMD EPYC 9V74, the AMD EPYC 7763
-and the Intel Xeon Platinum 8370C, and in none of its six measurements on
-the AMD EPYC 9V45.
-
-The two flags of the new decoder did not repeat. Its other measurements
-stay at |t| of 3.42 or less for PEM decoding and 2.13 or less for Base64
-decoding. We do not know whether those two are the noise of a shared
-machine or a smaller dependence that is still there, so the risk stays
-open.
-
-Still not known: why multiplying by 0 or 1 takes a time that depends on
-the data on those processors.
-
-Next step: read the compiled code of both decoders, which a CI job now
-prints, and collect more runs of the new one.
+What keeps watching it: the informational timing job runs the PEM decoding
+case on every push, and a second step runs the diagnosis, so each run
+shows the decoder of the package next to the one of 1.0.0 on the
+processor it landed on.
 
 ### R-16 The inventory of the audit command reads names only and follows an advisory we have not read
 
