@@ -131,7 +131,13 @@ final class Sha512 extends Sha2
 audit command, dart run cnsa:audit
   format json
   format text
+  inventory use key-establishment
+  inventory use signature
+  inventory use unspecified
   json finding: file line column rule severity match problem advice
+  json inventory entry: algorithm use inCnsa2 rules count locations
+  json inventory location: file line column match
+  json report with --inventory: schemaVersion filesScanned errors warnings notes findings inventory
   json report: schemaVersion filesScanned errors warnings notes findings
   json schemaVersion 1
   rule aes-short-key warning
