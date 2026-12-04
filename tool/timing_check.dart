@@ -25,6 +25,12 @@
 //   ./timing_check
 //
 // The exit code is 1 if a case is flagged or the control is not.
+//
+//   ./timing_check --diagnose-pem
+//
+// runs a set of cases that take PEM decoding apart instead, to find out
+// where the difference of risk R-15 in doc/SECURITY_REVIEW.md comes from.
+// That mode always exits with 0.
 
 import 'dart:io';
 import 'dart:math';
@@ -32,6 +38,7 @@ import 'dart:typed_data';
 
 import 'package:cnsa/cnsa.dart';
 import 'package:cnsa/src/internal/aes256.dart';
+import 'package:cnsa/src/internal/base64.dart';
 import 'package:cnsa/src/internal/bytes.dart';
 import 'package:cnsa/src/internal/ghash.dart';
 import 'package:cnsa/src/internal/keccak.dart';
@@ -870,14 +877,175 @@ List<TimingCase> buildCases() {
   return cases;
 }
 
-void main() {
+/// The part of `pemDecode` that comes before Base64: it checks the armor
+/// and removes the line breaks. A copy, so that it can be timed alone.
+String pemBody(String label, String text) {
+  final begin = '-----BEGIN $label-----';
+  final end = '-----END $label-----';
+  final trimmed = text.trim();
+  if (!trimmed.startsWith(begin) || !trimmed.endsWith(end)) {
+    throw FormatException('Expected one PEM block with the label "$label"');
+  }
+  final body = trimmed.substring(begin.length, trimmed.length - end.length);
+  final compact = StringBuffer();
+  for (var i = 0; i < body.length; i++) {
+    final unit = body.codeUnitAt(i);
+    final isWhitespace =
+        unit == 0x20 || unit == 0x09 || unit == 0x0a || unit == 0x0d;
+    if (!isWhitespace) compact.writeCharCode(unit);
+  }
+  return compact.toString();
+}
+
+/// Cases that take PEM decoding of a private key apart.
+///
+/// Every case draws each class from 32 texts of its own. The two null cases
+/// give both classes the same kind of content: if they are flagged, the
+/// method sees something other than the content of the key.
+List<TimingCase> buildPemDiagnosis() {
+  const label = 'PRIVATE KEY';
+  const poolSize = 32;
+
+  List<List<int>> pemTexts(Uint8List Function() key) => [
+    for (var i = 0; i < poolSize; i++) pemEncode(label, key()).codeUnits,
+  ];
+  List<List<int>> bodiesOf(List<List<int>> texts) => [
+    for (final text in texts)
+      pemBody(label, String.fromCharCodes(text)).codeUnits,
+  ];
+
+  Uint8List zeroKey() => Uint8List(dsaPrivateKeyLength);
+  Uint8List randomKey() => randomBytes(dsaPrivateKeyLength);
+  Uint8List repeatedKey() =>
+      Uint8List(dsaPrivateKeyLength)..fillRange(0, dsaPrivateKeyLength, 0x55);
+
+  final zeroA = pemTexts(zeroKey);
+  final zeroB = pemTexts(zeroKey);
+  final randomA = pemTexts(randomKey);
+  final randomB = pemTexts(randomKey);
+  final repeated = pemTexts(repeatedKey);
+
+  var text = '';
+
+  /// A case that rebuilds its text from [poolA] or [poolB] before every
+  /// measurement and runs [operation] on it four times.
+  TimingCase rebuilt(
+    String name,
+    String classA,
+    String classB,
+    List<List<int>> poolA,
+    List<List<int>> poolB,
+    int Function(String) operation,
+  ) => TimingCase(
+    name,
+    classA: classA,
+    classB: classB,
+    samples: 20000,
+    prepare: (inputClass) {
+      final index = random.nextInt(poolSize);
+      text = String.fromCharCodes(
+        inputClass == 0 ? poolA[index] : poolB[index],
+      );
+    },
+    run: () {
+      for (var round = 0; round < 4; round++) {
+        sink ^= operation(text);
+      }
+    },
+  );
+
+  int decode(String pem) => pemDecode(label, pem)[1];
+  int armor(String pem) => pemBody(label, pem).codeUnitAt(40);
+  int base64(String body) => base64Decode(body)[1];
+
+  // Strings that are kept, to see whether a fresh allocation matters.
+  final keptZero = [for (final units in zeroA) String.fromCharCodes(units)];
+  final keptRandom = [for (final units in randomA) String.fromCharCodes(units)];
+
+  return [
+    rebuilt(
+      'PEM decoding',
+      'all-zero key',
+      'random keys',
+      zeroA,
+      randomA,
+      decode,
+    ),
+    rebuilt(
+      'PEM decoding, null case with random keys',
+      'random keys',
+      'other random keys',
+      randomA,
+      randomB,
+      decode,
+    ),
+    rebuilt(
+      'PEM decoding, null case with all-zero keys',
+      'all-zero key',
+      'other copies of the all-zero key',
+      zeroA,
+      zeroB,
+      decode,
+    ),
+    rebuilt(
+      'PEM decoding of a key of one repeated byte',
+      'key of bytes 0x55',
+      'random keys',
+      repeated,
+      randomA,
+      decode,
+    ),
+    rebuilt(
+      'PEM armor removal alone',
+      'all-zero key',
+      'random keys',
+      zeroA,
+      randomA,
+      armor,
+    ),
+    rebuilt(
+      'Base64 decoding alone',
+      'all-zero key',
+      'random keys',
+      bodiesOf(zeroA),
+      bodiesOf(randomA),
+      base64,
+    ),
+    TimingCase(
+      'PEM decoding of texts that are kept',
+      classA: 'all-zero key',
+      classB: 'random keys',
+      samples: 20000,
+      prepare: (inputClass) {
+        final index = random.nextInt(poolSize);
+        text = inputClass == 0 ? keptZero[index] : keptRandom[index];
+      },
+      run: () {
+        for (var round = 0; round < 4; round++) {
+          sink ^= decode(text);
+        }
+      },
+    ),
+    rebuilt(
+      'PEM decoding, again',
+      'all-zero key',
+      'random keys',
+      zeroA,
+      randomA,
+      decode,
+    ),
+  ];
+}
+
+void main(List<String> arguments) {
+  final diagnosis = arguments.contains('--diagnose-pem');
   stdout
     ..writeln('Statistical timing check, threshold |t| < $threshold')
     ..writeln('${Platform.operatingSystem} ${Platform.version}')
     ..writeln();
 
   var failed = false;
-  for (final timingCase in buildCases()) {
+  for (final timingCase in diagnosis ? buildPemDiagnosis() : buildCases()) {
     final result = measure(timingCase);
     final flagged = result.t.abs() >= threshold;
     final information = timingCase.information;
@@ -910,5 +1078,5 @@ void main() {
       'of its rejection loop varies by design. One attempt is.',
     )
     ..writeln('sink: $sink');
-  exitCode = failed ? 1 : 0;
+  exitCode = failed && !diagnosis ? 1 : 0;
 }

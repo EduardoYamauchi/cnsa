@@ -98,6 +98,26 @@ jobs:
             exit "$status"
           fi
 
+  # Temporary, while risk R-15 of doc/SECURITY_REVIEW.md is investigated.
+  # Each copy lands on a runner of its own, so one push measures several
+  # processors. The diagnosis always exits with 0.
+  timing-diagnosis:
+    name: Timing diagnosis of R-15 (${{ matrix.copy }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: dart compile exe tool/timing_check.dart -o timing_check
+      - run: lscpu | grep -E 'Model name|^CPU\(s\)'
+      - run: ./timing_check --diagnose-pem
+
   test:
     name: Test (Dart ${{ matrix.sdk }})
     runs-on: ubuntu-latest
