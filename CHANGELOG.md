@@ -10,6 +10,33 @@ Added:
   checks that can refuse one, and checks that the secure random number
   generator returns two different values. It returns a `SelfTestReport`
   with one `SelfTestResult` for each check and never throws.
+- `dart run cnsa:audit --inventory` lists the public-key algorithms a
+  project names, grouped by use (key establishment, signatures, or not
+  visible in the name), with the number of places and each place. It also
+  lists ML-KEM-1024, ML-DSA-87, LMS and XMSS, which are not findings. In
+  JSON the list is the new field `inventory`, present only with the option.
+  The other fields are unchanged and `schemaVersion` stays 1.
+- Six audit rules for classical public-key algorithms that were outside
+  CNSA 1.0 already, all warnings: `other-curve` (a named elliptic curve
+  other than P-384 and P-521), `eddsa`, `dsa`, `dh-short-group` (a named
+  Diffie-Hellman group below 3072 bits), `rsa-short-key` (an RSA key size
+  below 3072 bits that is visible in the source) and `pairing`.
+- The dependency rules know 17 more packages: 12 built around these
+  algorithms and 5 general ones that sign or exchange keys.
+
+Changed:
+
+- The rules of 1.0.0 keep their names, severities and patterns. A new rule
+  can report the same text as an older one, so `secp256r1`, `Ed25519` and
+  `X25519` now give two warnings each where 1.0.0 gave one. A run that
+  passed with `--fail-on=warning` can fail now if the project names DSA, a
+  pairing-based scheme or one of the curves that 1.0.0 did not know, such
+  as P-224.
+- The new rules follow the inventory step of the NSA advisory of
+  2 December 2026. We have not read the advisory: the rules rest on the
+  passages quoted in a secondary source. The README says which words are
+  quoted, what the author of that source infers and what this package
+  decided on its own.
 
 Security:
 
