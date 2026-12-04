@@ -97,20 +97,32 @@ int _encodeSextet(int value) {
 
 /// The value of the Base64 character [unit], below 128, or 64 if it is not
 /// part of the alphabet.
+///
+/// Each range of the alphabet gets a mask of 0xff or 0, and the masks select
+/// the value. An earlier version multiplied each value by 0 or 1. Its result
+/// was the same, but on two AMD processors the time of decoding a key file
+/// depended on the key. With masks the measurement finds no difference. See
+/// risk R-15 in doc/SECURITY_REVIEW.md.
 int _decodeSextet(int unit) {
-  final upper = _inRange(unit, 0x41, 0x5a);
-  final lower = _inRange(unit, 0x61, 0x7a);
-  final digit = _inRange(unit, 0x30, 0x39);
-  final plus = _inRange(unit, 0x2b, 0x2b);
-  final slash = _inRange(unit, 0x2f, 0x2f);
+  final upper = _rangeMask(unit, 0x41, 0x5a);
+  final lower = _rangeMask(unit, 0x61, 0x7a);
+  final digit = _rangeMask(unit, 0x30, 0x39);
+  final plus = _rangeMask(unit, 0x2b, 0x2b);
+  final slash = _rangeMask(unit, 0x2f, 0x2f);
   final value =
-      upper * (unit - 0x41) +
-      lower * (unit - 0x61 + 26) +
-      digit * (unit - 0x30 + 52) +
-      plus * 62 +
-      slash * 63;
-  final valid = upper + lower + digit + plus + slash;
-  return value + (1 - valid) * 64;
+      (upper & (unit - 0x41)) |
+      (lower & (unit - 0x61 + 26)) |
+      (digit & (unit - 0x30 + 52)) |
+      (plus & 62) |
+      (slash & 63);
+  final valid = (upper | lower | digit | plus | slash) & 1;
+  return value | ((valid ^ 1) << 6);
+}
+
+/// 0xff if [low] <= [value] <= [high], else 0, for values from 0 to 255.
+int _rangeMask(int value, int low, int high) {
+  final bit = _inRange(value, low, high);
+  return (bit << 8) - bit;
 }
 
 /// 1 if [value] is at least [bound], else 0, for values from 0 to 255.

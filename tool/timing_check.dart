@@ -899,9 +899,11 @@ String pemBody(String label, String text) {
 
 /// Cases that take PEM decoding of a private key apart.
 ///
-/// Every case draws each class from 32 texts of its own. The two null cases
-/// give both classes the same kind of content: if they are flagged, the
-/// method sees something other than the content of the key.
+/// Every case draws each class from 32 texts of its own. The null case gives
+/// both classes the same kind of content: if it is flagged, the method sees
+/// something other than the content of the key. The last case runs the
+/// decoder the package had up to version 1.0.0, which is the one risk R-15
+/// was found in, so that one run compares both on the same processor.
 List<TimingCase> buildPemDiagnosis() {
   const label = 'PRIVATE KEY';
   const poolSize = 32;
@@ -981,18 +983,9 @@ List<TimingCase> buildPemDiagnosis() {
       decode,
     ),
     onBody('Base64 decoding of the package', (body) => base64Decode(body)[1]),
-    onBody('Reading the characters and nothing else', readOnly),
-    onBody('Sextets with multiplications, no output', sextetsMultiplied),
-    onBody('Sextets with masks, no output', sextetsMasked),
-    onBody('Sextets by subtraction, no output', sextetsSubtracted),
-    onBody('Decoding with masks', (body) => decodeWith(body, sextetMasked)[1]),
     onBody(
-      'Decoding by subtraction',
-      (body) => decodeWith(body, sextetSubtracted)[1],
-    ),
-    onBody(
-      'Decoding with multiplications, a copy of the package',
-      (body) => decodeWith(body, sextetMultiplied)[1],
+      'Base64 decoding as in version 1.0.0, with multiplications',
+      (body) => base64DecodeMultiplied(body)[1],
     ),
   ];
 }
@@ -1004,8 +997,8 @@ int atLeast(int value, int bound) => (value + 256 - bound) >> 8;
 int inRange(int value, int low, int high) =>
     atLeast(value, low) & atLeast(high, value);
 
-/// The sextet decoder of the package: each range contributes its value
-/// times a 0 or 1.
+/// The sextet decoder the package had up to version 1.0.0: each range
+/// contributes its value times a 0 or 1.
 int sextetMultiplied(int unit) {
   final upper = inRange(unit, 0x41, 0x5a);
   final lower = inRange(unit, 0x61, 0x7a);
@@ -1022,80 +1015,10 @@ int sextetMultiplied(int unit) {
   return value + (1 - valid) * 64;
 }
 
-/// 0xff if [low] <= [value] <= [high], else 0.
-int rangeMask(int value, int low, int high) {
-  final bit = inRange(value, low, high);
-  return (bit << 8) - bit;
-}
-
-/// The same mapping with a mask for each range and no multiplication.
-int sextetMasked(int unit) {
-  final upper = rangeMask(unit, 0x41, 0x5a);
-  final lower = rangeMask(unit, 0x61, 0x7a);
-  final digit = rangeMask(unit, 0x30, 0x39);
-  final plus = rangeMask(unit, 0x2b, 0x2b);
-  final slash = rangeMask(unit, 0x2f, 0x2f);
-  final value =
-      (upper & (unit - 0x41)) |
-      (lower & (unit - 0x61 + 26)) |
-      (digit & (unit - 0x30 + 52)) |
-      (plus & 62) |
-      (slash & 63);
-  final valid = (upper | lower | digit | plus | slash) & 1;
-  return value + ((valid ^ 1) << 6);
-}
-
-/// The same mapping as one running offset: start from the value an upper
-/// case letter would have and correct it at each boundary of the alphabet.
-int sextetSubtracted(int unit) {
-  final upper = inRange(unit, 0x41, 0x5a);
-  final lower = inRange(unit, 0x61, 0x7a);
-  final digit = inRange(unit, 0x30, 0x39);
-  final plus = inRange(unit, 0x2b, 0x2b);
-  final slash = inRange(unit, 0x2f, 0x2f);
-  final valid = upper | lower | digit | plus | slash;
-  var value = unit - 0x41;
-  value -= (lower << 2) + (lower << 1); // - 6 for lower case letters
-  value += (digit << 6) + (digit << 2) + digit; // + 69 for digits
-  value += (plus << 6) + (plus << 4) + (plus << 2); // + 84 for '+'
-  value += (slash << 6) + (slash << 4) + slash; // + 81 for '/'
-  return (value & ((valid << 6) - valid)) + ((valid ^ 1) << 6);
-}
-
-int readOnly(String body) {
-  var sum = 0;
-  for (var i = 0; i < body.length; i++) {
-    sum ^= body.codeUnitAt(i);
-  }
-  return sum;
-}
-
-int sextetsMultiplied(String body) {
-  var sum = 0;
-  for (var i = 0; i < body.length; i++) {
-    sum |= sextetMultiplied(body.codeUnitAt(i) & 0x7f);
-  }
-  return sum;
-}
-
-int sextetsMasked(String body) {
-  var sum = 0;
-  for (var i = 0; i < body.length; i++) {
-    sum |= sextetMasked(body.codeUnitAt(i) & 0x7f);
-  }
-  return sum;
-}
-
-int sextetsSubtracted(String body) {
-  var sum = 0;
-  for (var i = 0; i < body.length; i++) {
-    sum |= sextetSubtracted(body.codeUnitAt(i) & 0x7f);
-  }
-  return sum;
-}
-
-/// The decoding loop of the package with the sextet decoder as a parameter.
-Uint8List decodeWith(String text, int Function(int) decodeSextet) {
+/// The decoding loop of the package around [sextetMultiplied], as it was up
+/// to version 1.0.0. The length checks are left out: the diagnosis only
+/// passes complete texts.
+Uint8List base64DecodeMultiplied(String text) {
   final length = text.length;
   var paddingCount = 0;
   if (text.codeUnitAt(length - 1) == 0x3d) paddingCount++;
@@ -1112,7 +1035,7 @@ Uint8List decodeWith(String text, int Function(int) decodeSextet) {
       if (i + j < characterCount) {
         final unit = text.codeUnitAt(i + j);
         invalid |= unit >> 7;
-        final decoded = decodeSextet(unit & 0x7f);
+        final decoded = sextetMultiplied(unit & 0x7f);
         invalid |= decoded >> 6;
         sextet = decoded & 0x3f;
       }
