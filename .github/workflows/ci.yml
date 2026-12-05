@@ -98,10 +98,11 @@ jobs:
             exit "$status"
           fi
       # Risk R-15 of doc/SECURITY_REVIEW.md: measures Base64 decoding of
-      # the package next to the decoder of version 1.0.0 on this processor.
-      # The older one is expected to be flagged on some processor models.
-      # This step always exits with 0 and is there to be read.
-      - name: Compare the Base64 decoder with the one of 1.0.0
+      # the package next to the decoder of version 1.0.0, and Base64
+      # encoding next to the encoder of version 1.1.0, on this processor.
+      # The older decoder is expected to be flagged on some processor
+      # models. This step always exits with 0 and is there to be read.
+      - name: Compare the Base64 codec with earlier versions
         run: ./timing_check --diagnose-pem
 
   test:

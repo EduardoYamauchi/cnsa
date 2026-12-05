@@ -28,11 +28,13 @@
 //
 //   ./timing_check --diagnose-pem
 //
-// runs the cases of risk R-15 in doc/SECURITY_REVIEW.md instead: PEM
-// decoding of a private key, a null case, Base64 decoding of the package
-// and the Base64 decoder the package had up to version 1.0.0. The last one
-// is expected to be flagged on some x64 processors. That mode always exits
-// with 0.
+// runs the cases of risk R-15 in doc/SECURITY_REVIEW.md instead. For
+// decoding: PEM decoding of a private key, a null case, Base64 decoding of
+// the package and the Base64 decoder the package had up to version 1.0.0,
+// which is expected to be flagged on some x64 processors. For encoding:
+// PEM encoding of a private key, a null case, Base64 encoding of the
+// package and the Base64 encoder the package had up to version 1.1.0. That
+// mode always exits with 0.
 
 import 'dart:io';
 import 'dart:math';
@@ -899,13 +901,16 @@ String pemBody(String label, String text) {
   return compact.toString();
 }
 
-/// Cases that take PEM decoding of a private key apart.
+/// Cases that take PEM decoding and PEM encoding of a private key apart.
 ///
-/// Every case draws each class from 32 texts of its own. The null case gives
-/// both classes the same kind of content: if it is flagged, the method sees
-/// something other than the content of the key. The last case runs the
-/// decoder the package had up to version 1.0.0, which is the one risk R-15
-/// was found in, so that one run compares both on the same processor.
+/// Every case draws each class from 32 texts or keys of its own. The null
+/// cases give both classes the same kind of content: if one is flagged, the
+/// method sees something other than the content of the key. The decoding
+/// cases end with the decoder the package had up to version 1.0.0, which is
+/// the one risk R-15 was found in. The encoding cases end with the encoder
+/// the package had up to version 1.1.0, which multiplied by 0 or 1 where the
+/// later one selects with masks. One run compares each pair on the same
+/// processor.
 List<TimingCase> buildPemDiagnosis() {
   const label = 'PRIVATE KEY';
   const poolSize = 32;
@@ -955,6 +960,45 @@ List<TimingCase> buildPemDiagnosis() {
   );
 
   int decode(String pem) => pemDecode(label, pem)[1];
+
+  final zeroKeys = [for (var i = 0; i < poolSize; i++) zeroKey()];
+  final randomKeysA = [for (var i = 0; i < poolSize; i++) randomKey()];
+  final randomKeysB = [for (var i = 0; i < poolSize; i++) randomKey()];
+  var key = zeroKeys.first;
+
+  /// A case that picks a key from [poolA] or [poolB] before every
+  /// measurement and runs [operation] on it four times.
+  TimingCase encoded(
+    String name,
+    String classA,
+    String classB,
+    List<Uint8List> poolA,
+    List<Uint8List> poolB,
+    int Function(Uint8List) operation,
+  ) => TimingCase(
+    name,
+    classA: classA,
+    classB: classB,
+    samples: 20000,
+    prepare: (inputClass) {
+      final index = random.nextInt(poolSize);
+      key = inputClass == 0 ? poolA[index] : poolB[index];
+    },
+    run: () {
+      for (var round = 0; round < 4; round++) {
+        sink ^= operation(key);
+      }
+    },
+  );
+
+  int encodePem(Uint8List key) => pemEncode(label, key).codeUnitAt(40);
+
+  // The older encoder must give the same text, or the comparison is void.
+  for (final key in [...zeroKeys, ...randomKeysA, ...randomKeysB]) {
+    if (base64EncodeMultiplied(key) != base64Encode(key)) {
+      throw StateError('The encoder of 1.1.0 gives another text');
+    }
+  }
   final zeroBodies = bodiesOf(zeroA);
   final randomBodies = bodiesOf(randomA);
 
@@ -989,7 +1033,72 @@ List<TimingCase> buildPemDiagnosis() {
       'Base64 decoding as in version 1.0.0, with multiplications',
       (body) => base64DecodeMultiplied(body)[1],
     ),
+    encoded(
+      'PEM encoding',
+      'all-zero key',
+      'random keys',
+      zeroKeys,
+      randomKeysA,
+      encodePem,
+    ),
+    encoded(
+      'PEM encoding, null case with random keys',
+      'random keys',
+      'other random keys',
+      randomKeysA,
+      randomKeysB,
+      encodePem,
+    ),
+    encoded(
+      'Base64 encoding of the package',
+      'all-zero key',
+      'random keys',
+      zeroKeys,
+      randomKeysA,
+      (key) => base64Encode(key).codeUnitAt(40),
+    ),
+    encoded(
+      'Base64 encoding as in version 1.1.0, with multiplications',
+      'all-zero key',
+      'random keys',
+      zeroKeys,
+      randomKeysA,
+      (key) => base64EncodeMultiplied(key).codeUnitAt(40),
+    ),
   ];
+}
+
+/// The sextet encoder the package had up to version 1.1.0: each boundary
+/// adds or subtracts its offset times a 0 or 1.
+int sextetEncodeMultiplied(int value) {
+  var character = value + 0x41;
+  character += atLeast(value, 26) * 6;
+  character -= atLeast(value, 52) * 75;
+  character -= atLeast(value, 62) * 15;
+  character += atLeast(value, 63) * 3;
+  return character;
+}
+
+/// The encoding loop of the package around [sextetEncodeMultiplied], as it
+/// was up to version 1.1.0.
+String base64EncodeMultiplied(Uint8List bytes) {
+  final output = Uint8List(((bytes.length + 2) ~/ 3) << 2);
+  var position = 0;
+  for (var i = 0; i < bytes.length; i += 3) {
+    final remaining = bytes.length - i;
+    final b0 = bytes[i];
+    final b1 = remaining > 1 ? bytes[i + 1] : 0;
+    final b2 = remaining > 2 ? bytes[i + 2] : 0;
+    output[position++] = sextetEncodeMultiplied(b0 >> 2);
+    output[position++] = sextetEncodeMultiplied(((b0 & 0x03) << 4) | (b1 >> 4));
+    output[position++] = remaining > 1
+        ? sextetEncodeMultiplied(((b1 & 0x0f) << 2) | (b2 >> 6))
+        : 0x3d;
+    output[position++] = remaining > 2
+        ? sextetEncodeMultiplied(b2 & 0x3f)
+        : 0x3d;
+  }
+  return String.fromCharCodes(output);
 }
 
 /// 1 if [value] is at least [bound], else 0, for values from 0 to 255.
