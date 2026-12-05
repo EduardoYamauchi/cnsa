@@ -35,6 +35,8 @@ command that finds everything else in your code.
 - **Readable.** The code follows the FIPS documents and cites the algorithm
   number each function implements.
 
+![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 20 operations, decoders fuzzed with 40,000 inputs, 16 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
+
 Not independently audited yet. See [Security](#security) before you rely on
 it.
 
@@ -598,8 +600,6 @@ it is not sufficient.
 ### Project signals
 
 These are facts you can check. Each one links to its evidence.
-
-![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 20 operations, decoders fuzzed with 40,000 inputs, 16 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
 
 | Signal | What it means | Evidence |
 | --- | --- | --- |
