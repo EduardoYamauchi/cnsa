@@ -689,9 +689,12 @@ The limits of this evidence:
   masks. In 30 measurements on six processor models the decoder of 1.0.0
   was flagged 19 times. With the one of 1.1.0 Base64 decoding was flagged
   once and PEM decoding once, on different runners, and neither repeated.
-  The compiled code has no branch on the key in either version, and we
-  have not identified what the processor does differently.
-  [R-15](doc/SECURITY_REVIEW.md#r-15-pem-decoding-of-a-private-key-took-a-time-that-depended-on-the-key-on-x64)
+  A later run on an Intel Xeon 8370C flagged it clearly. Version 1.1.1
+  changed the Base64 encoder to masks as well, and it was flagged in four
+  runs out of four on AMD processors, so 1.1.2 returns it to the code of
+  1.1.0. The compiled code of the decoders has no branch on the key, and
+  we have not identified what the processor does differently.
+  [R-15](doc/SECURITY_REVIEW.md#r-15-pem-decoding-and-encoding-of-a-private-key-took-a-time-that-depended-on-the-key-on-x64)
   has every run. Nothing was measured under the JIT, in a browser or on a
   phone.
 - Passing does not prove constant time. It says this number of samples could

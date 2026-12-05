@@ -33,8 +33,9 @@
 // the package and the Base64 decoder the package had up to version 1.0.0,
 // which is expected to be flagged on some x64 processors. For encoding:
 // PEM encoding of a private key, a null case, Base64 encoding of the
-// package and the Base64 encoder the package had up to version 1.1.0. That
-// mode always exits with 0.
+// package and the Base64 encoder of version 1.1.1, which selected with masks
+// and is expected to be flagged on some AMD processors. That mode always
+// exits with 0.
 
 import 'dart:io';
 import 'dart:math';
@@ -908,9 +909,8 @@ String pemBody(String label, String text) {
 /// method sees something other than the content of the key. The decoding
 /// cases end with the decoder the package had up to version 1.0.0, which is
 /// the one risk R-15 was found in. The encoding cases end with the encoder
-/// the package had up to version 1.1.0, which multiplied by 0 or 1 where the
-/// later one selects with masks. One run compares each pair on the same
-/// processor.
+/// of version 1.1.1, which selected with masks where the package multiplies
+/// by 0 or 1. One run compares each pair on the same processor.
 List<TimingCase> buildPemDiagnosis() {
   const label = 'PRIVATE KEY';
   const poolSize = 32;
@@ -995,8 +995,8 @@ List<TimingCase> buildPemDiagnosis() {
 
   // The older encoder must give the same text, or the comparison is void.
   for (final key in [...zeroKeys, ...randomKeysA, ...randomKeysB]) {
-    if (base64EncodeMultiplied(key) != base64Encode(key)) {
-      throw StateError('The encoder of 1.1.0 gives another text');
+    if (base64EncodeMasked(key) != base64Encode(key)) {
+      throw StateError('The encoder of 1.1.1 gives another text');
     }
   }
   final zeroBodies = bodiesOf(zeroA);
@@ -1058,30 +1058,36 @@ List<TimingCase> buildPemDiagnosis() {
       (key) => base64Encode(key).codeUnitAt(40),
     ),
     encoded(
-      'Base64 encoding as in version 1.1.0, with multiplications',
+      'Base64 encoding as in version 1.1.1, with masks',
       'all-zero key',
       'random keys',
       zeroKeys,
       randomKeysA,
-      (key) => base64EncodeMultiplied(key).codeUnitAt(40),
+      (key) => base64EncodeMasked(key).codeUnitAt(40),
     ),
   ];
 }
 
-/// The sextet encoder the package had up to version 1.1.0: each boundary
-/// adds or subtracts its offset times a 0 or 1.
-int sextetEncodeMultiplied(int value) {
+/// 0xff if [value] is at least [bound], else 0, for values from 0 to 255.
+int atLeastMask(int value, int bound) {
+  final bit = atLeast(value, bound);
+  return (bit << 8) - bit;
+}
+
+/// The sextet encoder of version 1.1.1: each boundary selects its offset
+/// with a mask of 0xff or 0.
+int sextetEncodeMasked(int value) {
   var character = value + 0x41;
-  character += atLeast(value, 26) * 6;
-  character -= atLeast(value, 52) * 75;
-  character -= atLeast(value, 62) * 15;
-  character += atLeast(value, 63) * 3;
+  character += atLeastMask(value, 26) & 6;
+  character -= atLeastMask(value, 52) & 75;
+  character -= atLeastMask(value, 62) & 15;
+  character += atLeastMask(value, 63) & 3;
   return character;
 }
 
-/// The encoding loop of the package around [sextetEncodeMultiplied], as it
-/// was up to version 1.1.0.
-String base64EncodeMultiplied(Uint8List bytes) {
+/// The encoding loop of the package around [sextetEncodeMasked], as it was
+/// in version 1.1.1.
+String base64EncodeMasked(Uint8List bytes) {
   final output = Uint8List(((bytes.length + 2) ~/ 3) << 2);
   var position = 0;
   for (var i = 0; i < bytes.length; i += 3) {
@@ -1089,14 +1095,12 @@ String base64EncodeMultiplied(Uint8List bytes) {
     final b0 = bytes[i];
     final b1 = remaining > 1 ? bytes[i + 1] : 0;
     final b2 = remaining > 2 ? bytes[i + 2] : 0;
-    output[position++] = sextetEncodeMultiplied(b0 >> 2);
-    output[position++] = sextetEncodeMultiplied(((b0 & 0x03) << 4) | (b1 >> 4));
+    output[position++] = sextetEncodeMasked(b0 >> 2);
+    output[position++] = sextetEncodeMasked(((b0 & 0x03) << 4) | (b1 >> 4));
     output[position++] = remaining > 1
-        ? sextetEncodeMultiplied(((b1 & 0x0f) << 2) | (b2 >> 6))
+        ? sextetEncodeMasked(((b1 & 0x0f) << 2) | (b2 >> 6))
         : 0x3d;
-    output[position++] = remaining > 2
-        ? sextetEncodeMultiplied(b2 & 0x3f)
-        : 0x3d;
+    output[position++] = remaining > 2 ? sextetEncodeMasked(b2 & 0x3f) : 0x3d;
   }
   return String.fromCharCodes(output);
 }

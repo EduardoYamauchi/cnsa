@@ -84,21 +84,21 @@ Uint8List base64Decode(String text) {
 }
 
 /// The Base64 character of a value from 0 to 63.
+///
+/// Each boundary adds or subtracts its offset times a 0 or 1. Version 1.1.1
+/// selected the offsets with masks instead, as the decoder does. The result
+/// was the same, but on two AMD processor models the time of encoding a key
+/// depended on the key, and with the multiplications it did not. See risk
+/// R-15 in doc/SECURITY_REVIEW.md.
 int _encodeSextet(int value) {
   // Start in the range of 'A' and move to the next alphabet range each time
   // the value passes a boundary.
   var character = value + 0x41;
-  character += _atLeastMask(value, 26) & 6;
-  character -= _atLeastMask(value, 52) & 75;
-  character -= _atLeastMask(value, 62) & 15;
-  character += _atLeastMask(value, 63) & 3;
+  character += _atLeast(value, 26) * 6;
+  character -= _atLeast(value, 52) * 75;
+  character -= _atLeast(value, 62) * 15;
+  character += _atLeast(value, 63) * 3;
   return character;
-}
-
-/// 0xff if [value] is at least [bound], else 0, for values from 0 to 255.
-int _atLeastMask(int value, int bound) {
-  final bit = _atLeast(value, bound);
-  return (bit << 8) - bit;
 }
 
 /// The value of the Base64 character [unit], below 128, or 64 if it is not

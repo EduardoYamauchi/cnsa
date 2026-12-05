@@ -109,7 +109,7 @@ it applies.
 | R-12 | Misuse of LMS outside this package | Medium | Mitigated by scope |
 | R-13 | Not tested on physical phones | Low | Open |
 | R-14 | Key generation time depends on the seed | Low | Open, follows the standards |
-| R-15 | PEM decoding of a private key took a time that depended on the key on x64 | Low | Open, reduced in 1.1.0, mechanism not identified |
+| R-15 | PEM decoding and encoding of a private key took a time that depended on the key on x64 | Low | Open, mechanism not identified |
 | R-16 | The inventory of the audit command reads names only and follows an advisory we have not read | Medium | Open, documented |
 
 ### R-01 Division by q on secret values
@@ -250,7 +250,8 @@ What this does not show:
   and none of the 11 secret-dependent cases in nine runs. With the 20 cases
   it does not agree with the table: PEM decoding of a private key was
   flagged in 7 runs out of 10. Version 1.1.0 changed the Base64 decoder
-  for that reason, and R-15 has the runs before and after. A flagged case
+  for that reason. The encoder of 1.1.1 was flagged on AMD processors and
+  1.1.2 returns it to the code of 1.1.0. R-15 has the runs. A flagged case
   there shows as a warning and does not fail the build.
   No run under the JIT, in a browser or on a phone.
 - ML-DSA-87 signing as a whole. The rejection loop of FIPS 204 runs a
@@ -389,11 +390,14 @@ that is harder to review. Whether to do it is not decided.
 Key generation runs once per key, so an attacker gets one measurement per
 key and not one per message.
 
-### R-15 PEM decoding of a private key took a time that depended on the key on x64
+### R-15 PEM decoding and encoding of a private key took a time that depended on the key on x64
 
-Status: open. Version 1.1.0 has a Base64 decoder that does not show the
-effect in the measurements below, and version 1.0.0 has the earlier one.
-What the processor does differently is not identified.
+Status: open. Version 1.1.0 has a Base64 decoder that selects with masks.
+It does not show the effect on the AMD processors where the decoder of
+1.0.0 does, but one run on an Intel Xeon 8370C flagged it. Version 1.1.1
+changed the Base64 encoder to masks as well, and on AMD processors that
+encoder was flagged in every run. Version 1.1.2 returns the encoder to the
+code of 1.1.0. What the processor does differently is not identified.
 
 #### What the timing check found
 
@@ -464,8 +468,11 @@ unchanged.
 Two more places multiplied a secret-dependent 0 or 1 by a constant: the
 Base64 encoder, and the choice between the shared secret and the
 rejection value in ML-KEM decapsulation. Neither was ever flagged. They
-were changed the same way as a precaution after 1.1.0. That change is
-released in 1.1.1.
+were changed the same way as a precaution after 1.1.0, and that change is
+released in 1.1.1. For the encoder it was a mistake, described in
+[The encoder of 1.1.1](#the-encoder-of-111) below, and 1.1.2 undoes it.
+The choice in decapsulation keeps its masks. It was not flagged in the
+eight runs of that section.
 
 Four functions of the field arithmetic did the same, multiplying the bit
 that decides a conditional subtraction by q: `kemNormalize` in ML-KEM, and
@@ -520,6 +527,54 @@ The informational job itself ran the PEM decoding case five times after
 the change, twice on an EPYC 9V74: t of -0.76, 0.57, 0.35, -0.23 and
 -0.26.
 
+#### The encoder of 1.1.1
+
+Version 1.1.1 selected with masks in the Base64 encoder too. After that
+change the informational job flagged PEM encoding of a private key, and
+we did not look at the job before the release. The diagnosis then
+measured, in the same process, the encoder of the package, which had
+masks, and a copy of the encoder of 1.1.0, which multiplies. The timing
+job of one push ran eight times on 2026-12-05. A negative difference
+means the all-zero key was faster.
+
+| Processor | Runs | Encoder with masks (1.1.1) | Encoder with multiplications (1.1.0) | PEM encoding |
+| --- | --- | --- | --- | --- |
+| AMD EPYC 9V74 | 1 | Flagged: t -87.01, -1.645% | t 2.02 | Flagged: -1.46% and -1.52% |
+| AMD EPYC 7763 | 3 | Flagged in 3: t -22.12 to -26.25, about -0.43% | \|t\| of 0.85 at most | Flagged in 3: -0.34% to -0.40% |
+| Intel Xeon 6975P-C | 2 | \|t\| of 1.38 at most | \|t\| of 0.75 at most | Not flagged |
+| Intel Xeon 6973P-C | 1 | t 1.88 | t -1.08 | Not flagged |
+| Intel Xeon Platinum 8370C | 1 | t 0.15 | t -0.50 | Not flagged |
+
+The PEM encoding column covers both cases that encode, the one of the
+informational table and the one of the diagnosis. The null case of PEM
+encoding, random keys in both classes, had |t| of 1.83 at most in all
+eight runs.
+
+On the AMD processors the encoder with masks was flagged in four runs out
+of four and the one with multiplications in none. This is the opposite of
+the decoder, where masks removed the effect on the same two AMD models.
+Neither way of writing the selection is safe on its own, then, and we
+cannot predict which one a processor will treat differently. Version 1.1.2
+returns the encoder to the code of 1.1.0, the one that was not flagged,
+and the diagnosis keeps a copy of the encoder of 1.1.1 to go on comparing
+the two. We did not look at the compiled code of either encoder.
+
+The same eight runs measured the decoders. The decoder of 1.0.0 was
+flagged in all four AMD runs, as before. The decoder of the package was
+not flagged on AMD. On the Intel Xeon Platinum 8370C it was: Base64
+decoding with t of -40.58 and a difference of -2.277%, PEM decoding of a
+private key with t of -44.38 and -1.792%. On that runner the decoder of
+1.0.0 was flagged too, by less (t of -5.31, -0.166%), and the null case
+of PEM decoding was not (t of -1.21). This is the third run on that model
+and the first with a large flag. One run cannot tell a disturbed machine
+from a dependence that shows on some Xeon runners only, so the decoder
+with masks is not shown to be free of the effect everywhere.
+
+No other case of the timing check was flagged in the eight runs, apart
+from the control and the cases that vary by design. That includes ML-KEM
+decapsulation and the field arithmetic, which selects with masks since
+1.1.2.
+
 #### What the compiled code shows
 
 CI printed the x64 machine code of both decoders, built ahead of time with
@@ -542,22 +597,30 @@ with `and`, `or`, `xor`, `shl` and `sub`.
   vendor document or study that says the time of `imul` depends on its
   operands on these processors, and we did not measure the instruction on
   its own. What the measurements support is narrower: the decoder with
-  masks does not show the effect where the decoder of 1.0.0 does.
+  masks does not show the effect on the AMD models where the decoder of
+  1.0.0 does, and the encoder with masks shows it there while the encoder
+  with multiplications does not.
 - Whether two real keys could be told apart with the decoder of 1.0.0. The
   test compares one extreme key with random ones. It says the time
   depended on the content. It does not say how much one random key differs
   from another.
 - Other processors. Nothing was measured on Arm servers, in a browser or on
   a phone. The Apple M2 Max never showed the effect.
+- Whether the decoder of the package depends on the key on the Xeon 8370C.
+  One run of three flagged it, and nothing else in that run looked
+  disturbed.
 
-Decoding happens when a key file is loaded, once per load. An attacker
-needs to time that on the machine that loads the key. The severity is our
-assessment.
+Decoding happens when a key file is loaded, and encoding when one is
+saved, once each time. An attacker needs to time that on the machine
+that handles the key. The severity is our assessment.
 
-What keeps watching it: the informational timing job runs the PEM decoding
-case on every push, and a second step runs the diagnosis, so each run
-shows the decoder of the package next to the one of 1.0.0 on the
-processor it landed on.
+What keeps watching it: the informational timing job runs the PEM
+decoding and encoding cases on every push, and a second step runs the
+diagnosis. Each run shows the decoder of the package next to the one of
+1.0.0, and the encoder of the package next to the one of 1.1.1, on the
+processor it landed on. A flag in that job is a warning and does not fail
+the build, so it has to be read before each release. We did not do that
+for 1.1.1.
 
 ### R-16 The inventory of the audit command reads names only and follows an advisory we have not read
 

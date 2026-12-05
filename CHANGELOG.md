@@ -12,7 +12,21 @@ Security:
   centered value and its magnitude in ML-DSA. This is the pattern behind
   risk R-15 in the Base64 decoder. None of the four was ever flagged by the
   timing check, so this is a precaution, and the results are unchanged.
-  The package `purepq` already used masks in these places.
+  None was flagged either in eight CI runs after the change. The package
+  `purepq` already used masks in these places.
+- The Base64 encoder returns to the code of 1.1.0. Version 1.1.1 made it
+  select with masks, and on AMD processors the timing check then flagged
+  PEM encoding of a private key: the all-zero key was encoded 0.34% to
+  1.52% faster than random keys, in four runs out of four. The encoder
+  with multiplications was not flagged on the same runners. We did not
+  read the timing job before releasing 1.1.1. Risk R-15 has the runs, and
+  the cause is still not identified.
+- In one run on an Intel Xeon 8370C the same check flagged the Base64
+  decoder of 1.1.0, which is unchanged, with t of -40.58. Of two earlier
+  runs on that model one had a small flag on PEM decoding. R-15 has the
+  numbers, and the risk stays open.
+- `./timing_check --diagnose-pem` now measures the encoder of the package
+  next to a copy of the encoder of 1.1.1.
 
 ## 1.1.1
 
