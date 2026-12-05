@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.2
+
+No change to the public API.
+
+Security:
+
+- Four functions of the field arithmetic select with masks instead of
+  multiplying a 0 or 1 by a constant: the reduction of ML-KEM
+  (`kemNormalize`), the conditional subtraction of q in ML-DSA, and the
+  centered value and its magnitude in ML-DSA. This is the pattern behind
+  risk R-15 in the Base64 decoder. None of the four was ever flagged by the
+  timing check, so this is a precaution, and the results are unchanged.
+  The package `purepq` already used masks in these places.
+
 ## 1.1.1
 
 No change to the public API.

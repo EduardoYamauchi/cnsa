@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-05, for version 1.1.1.
+Last updated: 2026-12-05, for version 1.1.2.
 
 ## What was checked
 
@@ -466,6 +466,16 @@ Base64 encoder, and the choice between the shared secret and the
 rejection value in ML-KEM decapsulation. Neither was ever flagged. They
 were changed the same way as a precaution after 1.1.0. That change is
 released in 1.1.1.
+
+Four functions of the field arithmetic did the same, multiplying the bit
+that decides a conditional subtraction by q: `kemNormalize` in ML-KEM, and
+`_subtractQOnce`, `dsaCentered` and `dsaMagnitude` in ML-DSA. They run on
+secret coefficients in every key generation, encapsulation, decapsulation
+and signature. None was ever flagged. Version 1.1.2 selects with masks in
+all four, as a precaution. `test/field_arithmetic_test.dart` compares
+`kemNormalize`, `dsaCentered` and `dsaMagnitude` with their definitions
+on their whole domains, and `_subtractQOnce` through `dsaNormalize` and
+`dsaFromSigned`. It passes unchanged.
 
 #### Measurements after the change
 
