@@ -35,8 +35,6 @@ command that finds everything else in your code.
 - **Readable.** The code follows the FIPS documents and cites the algorithm
   number each function implements.
 
-![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 20 operations, decoders fuzzed with 40,000 inputs, 16 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
-
 Not independently audited yet. See [Security](#security) before you rely on
 it.
 
@@ -74,19 +72,6 @@ void main() {
 [`example/cnsa_example.dart`](example/cnsa_example.dart) adds signatures to
 the same exchange, so Alice knows the key really is Bob's.
 
-## Related packages
-
-| Package | Use it for |
-| --- | --- |
-| **`cnsa`** (this one) | The CNSA 2.0 suite only: ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384, SHA-512 |
-| [`purepq`](https://pub.dev/packages/purepq) | ML-KEM and ML-DSA at every level, and JSON Web Tokens signed with ML-DSA |
-| [`http_pq`](https://pub.dev/packages/http_pq) | Signed and sealed HTTP requests and responses over ordinary HTTPS |
-
-None of them brings in third-party code: `cnsa` and `purepq` have no
-dependencies, and `http_pq` depends only on `cnsa`. Every package in a
-dependency tree is one more way in for a poisoned release, so a test in
-each repository fails if a new dependency appears.
-
 ## What CNSA 2.0 is
 
 CNSA 2.0 is the list of algorithms the NSA requires for US national security
@@ -103,6 +88,19 @@ resist quantum computers, and it is short:
 
 The suite also lists XMSS for signing firmware. It is
 [not implemented](#what-is-left-out), and neither is LMS signing.
+
+## Related packages
+
+| Package | Use it for |
+| --- | --- |
+| **`cnsa`** (this one) | The CNSA 2.0 suite only: ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384, SHA-512 |
+| [`purepq`](https://pub.dev/packages/purepq) | ML-KEM and ML-DSA at every level, and JSON Web Tokens signed with ML-DSA |
+| [`http_pq`](https://pub.dev/packages/http_pq) | Signed and sealed HTTP requests and responses over ordinary HTTPS |
+
+None of them brings in third-party code: `cnsa` and `purepq` have no
+dependencies, and `http_pq` depends only on `cnsa`. Every package in a
+dependency tree is one more way in for a poisoned release, so a test in
+each repository fails if a new dependency appears.
 
 ## Usage
 
@@ -600,6 +598,8 @@ it is not sufficient.
 ### Project signals
 
 These are facts you can check. Each one links to its evidence.
+
+![Summary card. Checked: 1,422 NIST ACVP cases, 1,052 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 20 operations, decoders fuzzed with 40,000 inputs, 16 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
 
 | Signal | What it means | Evidence |
 | --- | --- | --- |

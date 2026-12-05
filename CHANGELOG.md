@@ -23,11 +23,9 @@ Security:
 
 Documentation and tests:
 
-- After Quick start, the README has a short section on the related
+- After What CNSA 2.0 is, the README has a short section on the related
   packages, `cnsa`, `purepq` and `http_pq`, and why none of them takes
   third-party code.
-- The summary card of the evidence is at the top of the README, after
-  the list of features.
 - `test/pubspec_test.dart` fails if `pubspec.yaml` gains a runtime
   dependency or an override, or if `lib/` or `bin/` imports another
   package.
