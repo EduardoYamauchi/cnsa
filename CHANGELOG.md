@@ -23,9 +23,9 @@ Security:
 
 Documentation and tests:
 
-- The README starts with a section on the three packages, `cnsa`,
-  `purepq` and `http_pq`, says which one to use when, and explains why
-  none of them takes third-party code.
+- After Quick start, the README has a short section on the related
+  packages, `cnsa`, `purepq` and `http_pq`, and why none of them takes
+  third-party code.
 - `test/pubspec_test.dart` fails if `pubspec.yaml` gains a runtime
   dependency or an override, or if `lib/` or `bin/` imports another
   package.
