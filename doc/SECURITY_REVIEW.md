@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-04, for version 1.1.0.
+Last updated: 2026-12-05, for version 1.1.1.
 
 ## What was checked
 
@@ -464,8 +464,8 @@ unchanged.
 Two more places multiplied a secret-dependent 0 or 1 by a constant: the
 Base64 encoder, and the choice between the shared secret and the
 rejection value in ML-KEM decapsulation. Neither was ever flagged. They
-were changed the same way as a precaution after 1.1.0, so that change is
-on `main` and not in a release yet.
+were changed the same way as a precaution after 1.1.0. That change is
+released in 1.1.1.
 
 #### Measurements after the change
 

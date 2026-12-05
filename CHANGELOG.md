@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
+
+No change to the public API.
 
 Security:
 
@@ -18,6 +20,15 @@ Security:
 - The informational timing job of CI now also runs
   `./timing_check --diagnose-pem`, which measures the decoder of the
   package next to the one of 1.0.0 on the processor of that run.
+
+Documentation and tests:
+
+- The README starts with a section on the three packages, `cnsa`,
+  `purepq` and `http_pq`, says which one to use when, and explains why
+  none of them takes third-party code.
+- `test/pubspec_test.dart` fails if `pubspec.yaml` gains a runtime
+  dependency or an override, or if `lib/` or `bin/` imports another
+  package.
 
 ## 1.1.0
 

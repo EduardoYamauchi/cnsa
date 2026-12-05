@@ -38,6 +38,26 @@ command that finds everything else in your code.
 Not independently audited yet. See [Security](#security) before you rely on
 it.
 
+## Three packages
+
+This package is one of three pure Dart packages for post-quantum
+cryptography by the same author. Pick the one that fits:
+
+| Package | What it does | Use it when |
+| --- | --- | --- |
+| **`cnsa`** (this one) | The CNSA 2.0 suite and nothing else: ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384, SHA-512 and LMS verification. A command that finds every other algorithm in your project. | You have to follow CNSA 2.0, or you want the strongest settings with no weaker option to pick by mistake. |
+| [`purepq`](https://pub.dev/packages/purepq) | ML-KEM and ML-DSA in every parameter set, JSON Web Tokens signed with ML-DSA, and an experimental hybrid with P-384. | You need another strength, such as ML-KEM-768 or ML-DSA-65 to match a peer, or tokens signed with ML-DSA. |
+| [`http_pq`](https://pub.dev/packages/http_pq) | Signs and seals HTTP requests and responses inside ordinary HTTPS. A client for Flutter and Dart, a server side for Dart. | You want to protect the traffic of your own API now, before TLS in Dart offers a post-quantum key exchange. |
+
+The three share one rule: no third-party code. `cnsa` and `purepq`
+have no runtime dependencies, and `http_pq` depends only on `cnsa`.
+Every package in a dependency tree is one more place where a
+poisoned release can put code into your app, and cryptography is
+where that hurts most. So each repository has a test that fails if
+an unexpected dependency appears, CI pins every GitHub Action to a
+commit hash, and releases are published by CI only after a person
+approves them.
+
 ## Quick start
 
 ```sh
@@ -599,7 +619,7 @@ These are facts you can check. Each one links to its evidence.
 | Phones | A Flutter app runs 25 checks on an iOS simulator and an Android emulator, the self-test of the package among them. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
 | Platforms | The same tests pass on the Dart VM, JavaScript and WebAssembly, on the oldest supported SDK and the newest | [CI test matrix](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
-| Supply chain | No runtime dependencies. Every GitHub Action is pinned to a commit hash and kept current by Dependabot | [`pubspec.yaml`](pubspec.yaml), [`.github`](.github) |
+| Supply chain | No runtime dependencies, and a test fails if one appears. Every GitHub Action is pinned to a commit hash and kept current by Dependabot | [`pubspec.yaml`](pubspec.yaml), [`test/pubspec_test.dart`](test/pubspec_test.dart), [`.github`](.github) |
 | Releases | Published from CI with a short-lived OIDC token, behind a manual approval. No publishing secret is stored anywhere | [`publish.yml`](.github/workflows/publish.yml) |
 | Repository health | OpenSSF Scorecard runs weekly and on every push | [Scorecard report](https://securityscorecards.dev/viewer/?uri=github.com/EduardoYamauchi/cnsa) |
 | Vulnerability reports | Private reporting is enabled | [SECURITY.md](SECURITY.md) |
