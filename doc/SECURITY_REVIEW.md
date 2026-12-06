@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-05, for version 1.1.2.
+Last updated: 2026-12-06, for version 1.1.3.
 
 ## What was checked
 
@@ -111,6 +111,7 @@ it applies.
 | R-14 | Key generation time depends on the seed | Low | Open, follows the standards |
 | R-15 | PEM decoding and encoding of a private key took a time that depended on the key on x64 | Low | Open, mechanism not identified |
 | R-16 | The inventory of the audit command reads names only and follows an advisory we have not read | Medium | Open, documented |
+| R-17 | GHASH multiplication was flagged on AMD runners | Low | Open, not investigated |
 
 ### R-01 Division by q on secret values
 
@@ -557,7 +558,8 @@ Neither way of writing the selection is safe on its own, then, and we
 cannot predict which one a processor will treat differently. Version 1.1.2
 returns the encoder to the code of 1.1.0, the one that was not flagged,
 and the diagnosis keeps a copy of the encoder of 1.1.1 to go on comparing
-the two. We did not look at the compiled code of either encoder.
+the two. The compiled code of both encoders is described in the next
+section.
 
 The same eight runs measured the decoders. The decoder of 1.0.0 was
 flagged in all four AMD runs, as before. The decoder of the package was
@@ -575,6 +577,37 @@ from the control and the cases that vary by design. That includes ML-KEM
 decapsulation and the field arithmetic, which selects with masks since
 1.1.2.
 
+#### Sixteen runs of 1.1.2, 2026-12-06
+
+The timing job of one push after the release ran sixteen times, to look
+for another Xeon 8370C. None of the sixteen landed on one: nine ran on an
+AMD EPYC 7763, three on an EPYC 9V74, three on an Intel Xeon 6975P-C and
+one on an Intel Xeon Platinum 8573C.
+
+| Processor | Runs | Codec of the package and PEM cases, largest \|t\| | Decoder of 1.0.0 | Encoder of 1.1.1 |
+| --- | --- | --- | --- | --- |
+| AMD EPYC 7763 | 9 | 2.97 | Flagged in 9: t 43.51 to 56.03, 0.78% to 0.94% | Flagged in 9: t 4.59 to 9.81, 0.09% to 0.18% |
+| AMD EPYC 9V74 | 3 | 2.08 | Flagged in 3: t -19.72 to -20.04, -0.31% to -0.32% | Flagged in 3: t -80.46 to -85.23, -1.56% |
+| Intel Xeon 6975P-C | 3 | 2.76 | 1.17 | 1.49 |
+| Intel Xeon Platinum 8573C | 1 | 2.26 | 0.91 | 0.38 |
+
+No codec or PEM case of the package was flagged in the sixteen runs. The two copies of earlier code were flagged on every AMD
+run and on no Intel run.
+
+On the EPYC 7763 the copy of the encoder of 1.1.1 now has a positive
+difference of about 0.13%. When the same code was the encoder of the
+package, in the eight runs above, the difference had the other sign and
+was about -0.43%. Only its place in the program changed. On the EPYC 9V74
+the sign stayed the same. We read this as another sign that where the code
+sits matters, and not as an explanation.
+
+The flag of the decoder on the Xeon 8370C remains a single run. We cannot
+choose the processor of a runner, so it stays open until a run lands on
+that model again, and the summary of every CI run shows the model.
+
+One other case of the main check was flagged in these sixteen runs:
+GHASH multiplication, in three of them. It is risk R-17.
+
 #### What the compiled code shows
 
 CI printed the x64 machine code of both decoders, built ahead of time with
@@ -584,6 +617,32 @@ stack check. The loops around it jump on positions and lengths. Both
 versions call the same range test. The decoder of 1.0.0 then uses five
 64-bit `imul` instructions. The new one has none: it combines the masks
 with `and`, `or`, `xor`, `shl` and `sub`.
+
+The encoders were compiled on 2026-12-06 with Dart 3.12, ahead of time
+for Linux x64 from a Mac, and disassembled with `objdump`. That is not the
+compiler of CI, so the code CI measured may differ in detail.
+
+- The encoder of 1.1.0 and 1.1.2 has the mapping of a character inlined.
+  For each character it shifts the four range tests to 0 or 1 and
+  multiplies each by its constant with `imul`: four per character, sixteen
+  per group of three bytes.
+- The encoder of 1.1.1 does not inline its mask function. For each
+  character it calls it four times, and each call computes the mask with
+  `add`, `sub`, `sar`, `shl` and `sub`. The caller combines the results
+  with `and`. It has no multiplication on a character.
+- The copy of the encoder of 1.1.1 in the timing tool compiles to the same
+  instructions as the encoder of the tag v1.1.1, apart from addresses, so
+  the diagnosis measures the code that was released.
+- Neither has a conditional jump that depends on a character. Their
+  conditional jumps are the loop condition, bounds checks on positions,
+  stack checks, an overflow check on the output length and the tests of
+  how many bytes remain in the last group, which depend on the length.
+
+So the encoder that multiplies by 0 or 1 is the one that was not flagged on
+AMD, while the decoder of 1.0.0, which also multiplies by 0 or 1, was
+flagged on the same processors. A multiplication on its own does not
+explain both results. Neither do the calls of the 1.1.1 encoder, as far as
+we can tell, since they run the same instructions for every key.
 
 #### What is not known
 
@@ -608,7 +667,7 @@ with `and`, `or`, `xor`, `shl` and `sub`.
   a phone. The Apple M2 Max never showed the effect.
 - Whether the decoder of the package depends on the key on the Xeon 8370C.
   One run of three flagged it, and nothing else in that run looked
-  disturbed.
+  disturbed. Sixteen later runs did not land on that model.
 
 Decoding happens when a key file is loaded, and encoding when one is
 saved, once each time. An attacker needs to time that on the machine
@@ -667,6 +726,41 @@ JSON schema with a validator of our own, not with the CycloneDX tools.
 
 Next step: read the advisory and correct the rules and the README where
 they differ from it.
+
+### R-17 GHASH multiplication was flagged on AMD runners
+
+Status: open, not investigated yet.
+
+The timing check multiplies an all-zero block or random blocks by a random
+hash subkey, 128 times per measurement. In the sixteen runs of 2026-12-06
+described under R-15 it was flagged three times, all on AMD processors:
+
+| Processor | Runs | Flagged | t of the flagged runs | Difference |
+| --- | --- | --- | --- | --- |
+| AMD EPYC 7763 | 9 | 2 | -12.80 and -6.70 | -0.046% and -0.032% |
+| AMD EPYC 9V74 | 3 | 1 | -6.59 | -0.028% |
+| Intel Xeon 6975P-C and Platinum 8573C | 4 | 0 | | |
+
+In thirteen of the sixteen runs the difference was negative, which means the
+all-zero block was faster. With the code of 1.0.0, ten runs had flagged it
+once (see R-15, What the timing check found). In the timing table of the
+Apple M2 Max its t is 0.79.
+
+`lib/src/internal/ghash.dart` has not changed since 0.2.0. It computes the
+carry-less product with integer multiplications and masks (R-02). The
+operands of those multiplications come from the block and the subkey. We
+have not looked at its compiled code or run a diagnosis of it, so we do
+not know whether the multiplications have anything to do with it, and we
+make no claim about the cause.
+
+What it would take to matter: GHASH runs on the ciphertext, the
+associated data and the hash subkey, which is derived from the AES key.
+An attacker would need to time AES-GCM on the machine that holds the key,
+on a processor that shows the effect, and the difference seen is a few
+hundredths of a percent. The severity is our assessment.
+
+Next steps: a diagnosis mode like the one of R-15, with a null case and a
+fixed case, and the machine code of the multiplication on x64.
 
 ## Reporting
 

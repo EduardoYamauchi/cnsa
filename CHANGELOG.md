@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 1.1.3
+
+No change to the code of the package.
+
+Documentation:
+
+- Risk R-15 has the machine code of both Base64 encoders on x64, and
+  sixteen more CI runs of 1.1.2. No codec or PEM case of the package was
+  flagged in them. The flag of the decoder on the Intel Xeon 8370C stays open, since
+  no run landed on that model again.
+- New risk R-17: GHASH multiplication was flagged in three of those
+  sixteen runs, all on AMD processors, with differences of a few
+  hundredths of a percent. Its code has not changed since 0.2.0, and it is
+  not investigated yet.
 
 Tooling:
 
