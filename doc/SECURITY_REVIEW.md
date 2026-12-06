@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-06, for version 1.2.0.
+Last updated: 2026-12-06, for version 1.3.0.
 
 ## What was checked
 
@@ -199,7 +199,8 @@ means. A case is flagged at |t| of 4.5 or more.
 
 Results of three consecutive runs on 2026-12-03, ahead-of-time build, Dart
 3.12.0, Apple M2 Max, macOS 27.2.1, with the tool as it is after 1.0.0. The
-column shows the largest |t| of the three runs.
+column shows the largest |t| of the three runs. The ten runs for 1.3.0 are
+under [Ten runs for 1.3.0](#ten-runs-for-130).
 
 | Case | Classes | Largest \|t\| | Verdict |
 | --- | --- | --- | --- |
@@ -290,6 +291,36 @@ needs, and reports the public outcome separately. In the three runs of the
 table above, with nine more cases compiled into the tool, the same public
 outcome measured |t| of 2.5, 6.1 and 9.6: one more sign that this effect
 depends on the build and not on the comparison function.
+
+#### Ten runs for 1.3.0
+
+On 2026-12-06 the tool of 1.3.0 ran ten times on the same machine, with
+the same compiler. The code it measures is the code of 1.2.0: 1.3.0
+changes the audit command and the timing tool, which now also holds
+copies of two rejected GHASH versions (R-17). Four cases went over 4.5 at
+least once.
+
+| Case | Runs over 4.5 | Largest \|t\| | Difference in that run |
+| --- | --- | --- | --- |
+| Constant-time comparison | 5 of 10 | 11.51 | 0.013% |
+| ML-KEM-1024 decryption with the secret key | 1 of 10 | 4.93 | 0.020% |
+| ML-DSA forward NTT | 1 of 10 | 4.90 | -0.012% |
+| ML-DSA high and low bits | 1 of 10 | 4.89 | 0.036% |
+
+The other 18 cases stayed under 4.5 in all ten runs. The tool of 1.2.0,
+built from its tag, ran seven times in the same session, four of them
+alternated with the tool of 1.3.0. It went over 4.5 once, on the
+constant-time comparison, with |t| of 6.04, in the same pair of runs in
+which the tool of 1.3.0 measured 11.51. In the 38 CI jobs of the same day,
+on Linux x64 runners, the comparison never went above |t| of 2.63. Other
+programs were open on the machine, with a load average between 1.2 and
+2.8.
+
+Why the comparison goes over the threshold on this machine and did not on
+2026-12-03 is not known. Both tools measured it with the same code, so the
+change between 1.2.0 and 1.3.0 is not a likely cause, but that is a
+reading of seven and ten runs, not a result. The chart in the README shows
+all ten runs of 1.3.0.
 
 ### R-04 Key material cannot be erased from memory
 

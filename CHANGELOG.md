@@ -25,6 +25,11 @@ Tooling:
   of 1.1.3. Each was flagged on one processor model in CI runs, an AMD
   EPYC 9V74 and an Intel Xeon Platinum 8370C, while the GHASH of 1.2.0, kept in
   1.3.0, was not flagged in any of the 38 runs (risk R-17).
+- The README charts were measured and drawn again for 1.3.0. The timing
+  chart shows ten local runs on an Apple M2 Max. Tag comparison went over
+  the threshold in 5 of them, and the tool of 1.2.0, with the same code,
+  went over it once in the same session. See "Ten runs for 1.3.0" in
+  `doc/SECURITY_REVIEW.md`.
 
 ## 1.2.0
 

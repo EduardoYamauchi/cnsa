@@ -44,14 +44,13 @@ THEMES = {
 SANS = "Inter, 'SF Pro Text', -apple-system, 'Helvetica Neue', Arial, sans-serif"
 MONO = "'JetBrains Mono', 'SF Mono', Menlo, monospace"
 
-MACHINE = "Apple M2 Max · macOS 27.2.1 · Dart 3.12.0, compiled ahead of time · 2026-12-03"
+MACHINE = "Apple M2 Max · macOS 27.2.1 · Dart 3.12.0, compiled ahead of time · 2026-12-06"
 
-# The speed and size charts hold the numbers of this release. The timing and
-# evidence charts were redrawn for the code on main after it. A release
-# sets both to its own version.
-RELEASE = "cnsa 0.2.0"
-CURRENT = "cnsa main after 1.0.0"
-EVIDENCE_VERSION = "cnsa 1.2.0"
+# Every chart holds the numbers of this release. Before a release tag all
+# four are measured and drawn again for the version being tagged.
+RELEASE = "cnsa 1.3.0"
+CURRENT = RELEASE
+EVIDENCE_VERSION = RELEASE
 METHOD = f"{MACHINE} · {RELEASE}"
 SOURCE = "github.com/EduardoYamauchi/cnsa"
 
@@ -155,29 +154,29 @@ def dot_rows(groups, scale, y_top, row_h, gap, label_x, value_fmt):
 
 SPEED = [
     ("Key generation", [
-        ("ML-KEM-1024", "s1", 0.515, 0.494, 0.536),
-        ("P-384", "s2", 9.42, 9.08, 9.59),
-        ("RSA-3072", "s3", 325.0, 203.0, 1040.0),
+        ("ML-KEM-1024", "s1", 0.489, 0.476, 0.532),
+        ("P-384", "s2", 8.70, 8.60, 9.75),
+        ("RSA-3072", "s3", 560.0, 249.0, 1077.0),
     ]),
     ("Key establishment, sender", [
-        ("ML-KEM-1024 encapsulate", "s1", 0.526, 0.522, 0.542),
-        ("ECDH P-384", "s2", 9.65, 9.21, 9.83),
-        ("RSA-3072 OAEP encrypt", "s3", 0.319, 0.301, 0.340),
+        ("ML-KEM-1024 encapsulate", "s1", 0.499, 0.485, 0.540),
+        ("ECDH P-384", "s2", 8.99, 8.95, 9.03),
+        ("RSA-3072 OAEP encrypt", "s3", 0.298, 0.291, 0.327),
     ]),
     ("Key establishment, receiver", [
-        ("ML-KEM-1024 decapsulate", "s1", 0.627, 0.622, 0.643),
-        ("ECDH P-384", "s2", 9.65, 9.21, 9.83),
-        ("RSA-3072 OAEP decrypt", "s3", 4.20, 4.01, 4.24),
+        ("ML-KEM-1024 decapsulate", "s1", 0.600, 0.580, 0.643),
+        ("ECDH P-384", "s2", 8.99, 8.95, 9.03),
+        ("RSA-3072 OAEP decrypt", "s3", 3.82, 3.81, 3.86),
     ]),
     ("Sign", [
-        ("ML-DSA-87", "s1", 3.71, 2.64, 7.22),
-        ("ECDSA P-384", "s2", 9.64, 9.25, 10.05),
-        ("RSA-3072", "s3", 4.18, 4.15, 4.37),
+        ("ML-DSA-87", "s1", 3.50, 2.56, 7.57),
+        ("ECDSA P-384", "s2", 8.88, 8.76, 8.97),
+        ("RSA-3072", "s3", 3.80, 3.78, 3.82),
     ]),
     ("Verify", [
-        ("ML-DSA-87", "s1", 2.32, 2.22, 2.38),
-        ("ECDSA P-384", "s2", 14.70, 14.57, 14.79),
-        ("RSA-3072", "s3", 0.287, 0.282, 0.305),
+        ("ML-DSA-87", "s1", 2.25, 2.19, 2.34),
+        ("ECDSA P-384", "s2", 13.09, 13.07, 13.15),
+        ("RSA-3072", "s3", 0.265, 0.258, 0.293),
     ]),
 ]
 
@@ -262,31 +261,32 @@ def sizes():
 
 
 # --------------------------------------------------------------------------
-# 3. Timing check. |t| of three runs per case. A row that groups several
-# cases lists the three runs of each one after the other.
+# 3. Timing check. |t| of ten runs per case. A row that groups several
+# cases lists the ten runs of each one after the other.
 
 TIMING = [
-    ("ML-KEM-1024 decapsulate", "valid against tampered ciphertext", "secret", [1.49, 0.75, 0.58]),
-    ("ML-KEM-1024 decryption", "one fixed key against random keys", "secret", [1.56, 1.69, 0.28]),
-    ("ML-KEM-1024 encryption", "secret noise seed and secret message, fixed against random", "secret", [0.47, 0.71, 0.82, 0.74, 2.48, 0.22]),
-    ("ML-KEM and ML-DSA arithmetic", "reduction, NTT and rounding, zero or small against random", "secret", [0.47, 0.98, 1.33, 0.15, 1.42, 3.02, 0.51, 0.60, 0.61, 1.19, 0.04, 2.61, 0.50, 1.60, 1.20]),
-    ("ML-DSA-87 public key from the secrets", "one fixed key against random keys", "secret", [0.73, 0.31, 0.53]),
-    ("ML-DSA-87 signing attempt", "secret key and secret mask, fixed against random", "secret", [1.41, 1.18, 0.19, 0.86, 0.05, 0.19]),
-    ("SHA-512 and SHAKE256", "zero against random data", "secret", [0.93, 0.27, 0.13, 0.81, 0.26, 0.04]),
-    ("PEM private key", "decoding and encoding, zero against random keys", "secret", [0.35, 0.54, 0.10, 1.04, 0.01, 0.90]),
-    ("AES-256 encryption and key expansion", "zero against random", "secret", [0.28, 0.88, 0.62, 0.46, 2.12, 3.12]),
-    ("GHASH multiplication", "zero against random blocks", "secret", [0.79, 0.24, 0.51]),
-    ("Tag comparison", "first byte wrong against last byte wrong", "secret", [0.17, 0.17, 2.39]),
-    ("ML-DSA-87 sampling of the secret vectors", "one fixed seed against random seeds", "design", [32.71, 72.60, 40.40]),
-    ("Control: comparison with early exit", "same classes as tag comparison", "control", [1500.28, 3455.04, 5062.54]),
+    ("ML-KEM-1024 decapsulate", "valid against tampered ciphertext", "secret", [0.77, 2.20, 0.74, 1.94, 1.82, 1.02, 2.19, 0.21, 1.38, 0.96]),
+    ("ML-KEM-1024 decryption", "one fixed key against random keys", "secret", [4.93, 0.54, 0.84, 0.44, 1.88, 0.67, 0.34, 0.72, 0.21, 0.73]),
+    ("ML-KEM-1024 encryption", "secret noise seed and secret message, fixed against random", "secret", [0.65, 0.43, 1.58, 0.03, 0.23, 1.24, 0.07, 1.37, 0.20, 0.35, 0.66, 0.53, 0.32, 0.26, 0.34, 1.16, 0.18, 0.95, 1.19, 1.26]),
+    ("ML-KEM and ML-DSA arithmetic", "reduction, NTT and rounding, zero or small against random", "secret", [2.86, 0.57, 1.97, 1.22, 0.64, 2.33, 1.06, 2.55, 0.04, 1.65, 0.03, 1.27, 0.11, 0.92, 0.16, 1.73, 0.49, 0.67, 1.01, 0.19, 1.42, 0.55, 0.37, 0.56, 0.83, 1.49, 0.79, 0.59, 0.27, 0.39, 4.89, 4.17, 0.31, 4.19, 1.48, 0.36, 1.31, 0.25, 0.79, 0.33, 3.19, 4.01, 1.40, 4.90, 0.68, 0.67, 1.84, 0.32, 1.04, 1.63]),
+    ("ML-DSA-87 public key from the secrets", "one fixed key against random keys", "secret", [1.01, 1.23, 0.69, 0.59, 0.13, 1.81, 0.95, 0.99, 0.14, 0.10]),
+    ("ML-DSA-87 signing attempt", "secret key and secret mask, fixed against random", "secret", [0.88, 0.36, 0.84, 0.24, 0.29, 0.70, 0.40, 0.41, 0.30, 0.40, 0.60, 2.65, 0.82, 0.40, 1.03, 0.99, 1.06, 2.04, 1.36, 1.45]),
+    ("SHA-512 and SHAKE256", "zero against random data", "secret", [1.71, 1.01, 0.41, 1.01, 0.66, 0.34, 0.44, 0.84, 1.84, 1.23, 1.01, 0.56, 0.73, 0.01, 0.02, 0.38, 0.53, 1.82, 0.10, 0.92]),
+    ("PEM private key", "decoding and encoding, zero against random keys", "secret", [1.00, 0.05, 1.51, 0.82, 1.26, 0.61, 0.23, 1.48, 0.49, 0.61, 0.82, 0.52, 0.68, 1.28, 0.09, 0.70, 1.04, 0.05, 1.23, 0.70]),
+    ("AES-256 encryption and key expansion", "zero against random", "secret", [1.34, 1.07, 0.32, 0.68, 0.56, 1.08, 0.55, 0.80, 0.95, 0.67, 0.24, 1.09, 0.73, 0.04, 1.78, 1.05, 0.09, 0.26, 0.57, 0.77]),
+    ("GHASH multiplication", "zero against random blocks", "secret", [1.43, 0.34, 1.45, 0.17, 0.99, 0.74, 1.04, 0.36, 0.71, 1.41]),
+    ("HMAC-SHA-384 and HKDF-SHA-384", "zero against random key or secret", "secret", [0.72, 0.75, 0.21, 0.74, 0.00, 0.31, 0.61, 0.45, 0.44, 1.03, 0.48, 1.60, 1.07, 0.77, 1.20, 1.42, 2.07, 1.40, 0.78, 0.69]),
+    ("Tag comparison", "first byte wrong against last byte wrong", "secret", [4.56, 1.36, 0.97, 4.84, 0.32, 5.85, 2.21, 11.51, 1.39, 4.71]),
+    ("ML-DSA-87 sampling of the secret vectors", "one fixed seed against random seeds", "design", [34.09, 127.72, 12.46, 133.43, 10.58, 35.63, 36.58, 64.12, 13.85, 113.53]),
+    ("Control: comparison with early exit", "same classes as tag comparison", "control", [3792.35, 29442.99, 2863.08, 4312.54, 4572.80, 2692.45, 2388.95, 2437.55, 2334.58, 2353.84]),
 ]
 
 
 def timing():
-    top, row_h = 196, 44
+    top, row_h = 196, 41
     bottom = top + len(TIMING) * row_h
     scale, axis = log_axis(
-        520, 1150, 0.01, 10000, [0.01, 0.1, 1, 10, 100, 1000, 10000],
+        520, 1150, 0.01, 100000, [0.01, 0.1, 1, 10, 100, 1000, 10000, 100000],
         top - 8, bottom + 8, lambda t: "0.01 or less" if t == 0.01 else f"{t:g}", "",
     )
     out = []
@@ -314,12 +314,14 @@ def timing():
                 f'fill-opacity="0.8" stroke="var(--surface)" stroke-width="1.5"/>'
             )
         worst = max(values)
+        above = sum(value >= 4.5 for value in values)
         verdict = {
-            "secret": f"max |t| {worst:.2f} · no difference found",
+            "secret": f"max |t| {worst:.2f} · "
+            + (f"{above} of {len(values)} above 4.5" if above else "no difference found"),
             "design": f"max |t| {worst:.1f} · varies, as FIPS 204 specifies",
             "control": f"max |t| {worst:,.0f} · flagged, as it must be",
         }[kind]
-        out.append(text(1180, cy + 5, verdict, 14, weight=600 if kind == "control" else 400))
+        out.append(text(1180, cy + 5, verdict, 14, weight=600 if kind == "control" or (kind == "secret" and above) else 400))
         y += row_h
     key, _ = legend([
         ("s1", "classes differ only in secret data"),
@@ -329,7 +331,7 @@ def timing():
     note = text(RIGHT, 160, "each dot is one run of one case · |t| of Welch's t-test · log scale", 14, fill="muted", anchor="end")
     return frame(
         "Does the running time depend on a secret?",
-        "A statistical timing test in the style of dudect. Three runs of 20 secret-dependent cases, one loop the standard makes variable, one control.",
+        "A statistical timing test in the style of dudect. Ten runs of 22 secret-dependent cases, one loop the standard makes variable, one control.",
         "\n".join([key, note] + out),
         f"{MACHINE} · {CURRENT} · tool/timing_check.dart · one processor, one compiler: evidence, not proof",
         version=CURRENT,
