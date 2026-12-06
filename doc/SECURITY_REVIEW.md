@@ -25,7 +25,7 @@ Last updated: 2026-12-06, for version 1.2.0.
 | Tampering | Every single-byte change to an AES-GCM message, sampled changes to ML-DSA signatures and ML-KEM ciphertexts | Rejected or implicitly rejected |
 | Fuzzing | About 40,000 damaged inputs per run on three platforms, and runs of 1.5 and 1.6 million: DER, PEM, Base64, key files, raw keys, ciphertexts, signatures, LMS keys | No defect found. See [Fuzzing](#fuzzing) |
 | Division-free arithmetic | Compared with `%` and `~/` on every input of the ML-KEM reduction, around every multiple of q for the ML-DSA reduction, and on every residue for the ML-DSA rounding functions. A test scans the lattice code for both operators | All pass |
-| Timing | A statistical test in the style of dudect on 22 secret-dependent operations, ahead-of-time build, Apple M2 Max. HMAC-SHA-384 with a secret key and HKDF-SHA-384 with a secret input joined the 20 earlier ones for 1.2.0, with three runs on 2026-12-06 and \|t\| at most 1.3 | No difference found on that machine. Key generation varies with the seed by design, see R-14. On Linux x64 runners PEM decoding of a private key was flagged with the Base64 decoder of 1.0.0 and once in 35 measurements with the one of 1.1.0, see R-15 and [Timing measurement](#timing-measurement) |
+| Timing | A statistical test in the style of dudect on 22 secret-dependent operations, ahead-of-time build, Apple M2 Max. HMAC-SHA-384 with a secret key and HKDF-SHA-384 with a secret input joined the 20 earlier ones for 1.2.0, with three runs on 2026-12-06 and \|t\| at most 1.3 | No difference found on that machine. Key generation varies with the seed by design, see R-14. On Linux x64 runners PEM decoding of a private key was flagged with the Base64 decoder of 1.0.0 and once in 35 measurements with the one of 1.1.0, and again on an Intel Xeon 8370C on 2026-12-06, see R-15 and [Timing measurement](#timing-measurement) |
 | Self-test | `CnsaSelfTest.run()` gives a known answer to every algorithm on the device. Eight defects were planted in the library one at a time, among them a wrong hash constant, a tag that is not checked, no implicit rejection, a verification that accepts anything and a signing loop that keeps a rejected attempt. For 1.2.0 two more were planted in HMAC and HKDF: a wrong outer pad, and a block counter that skips a value | All ten reported by the self-test. The counter defect went unnoticed until the known answer was made two blocks long |
 | Line coverage | `lib/` | 99.8% |
 
@@ -605,9 +605,8 @@ was about -0.43%. Only its place in the program changed. On the EPYC 9V74
 the sign stayed the same. We read this as another sign that where the code
 sits matters, and not as an explanation.
 
-The flag of the decoder on the Xeon 8370C remains a single run. We cannot
-choose the processor of a runner, so it stays open until a run lands on
-that model again, and the summary of every CI run shows the model.
+The flag of the decoder on the Xeon 8370C was then a single run. See the
+next section for the run that landed on that model again.
 
 One other case of the main check was flagged in these sixteen runs:
 GHASH multiplication, in three of them. It is risk R-17, mitigated in
@@ -649,6 +648,36 @@ flagged on the same processors. A multiplication on its own does not
 explain both results. Neither do the calls of the 1.1.1 encoder, as far as
 we can tell, since they run the same instructions for every key.
 
+#### A second Xeon 8370C, 2026-12-06
+
+The second run of the daily timing workflow, on the commit that changed
+GHASH for 1.2.0, gave one of its four jobs an Intel Xeon Platinum 8370C.
+Dart 3.14.2, ahead-of-time build, one run of each mode:
+
+| Case | Classes | t | Difference | Verdict |
+| --- | --- | --- | --- | --- |
+| PEM decoding of a private key, main check | all-zero key against random keys | -13.25 | -0.483% | Flagged |
+| PEM decoding, diagnosis | all-zero key against random keys | -12.78 | -0.445% | Flagged |
+| PEM decoding, null case | random keys against other random keys | 0.02 | 0.001% | Not flagged |
+| Base64 decoding of the package | all-zero key against random keys | -2.54 | -0.192% | Not flagged |
+| Base64 decoding of 1.0.0 | all-zero key against random keys | -1.68 | -0.075% | Not flagged |
+| PEM encoding of a private key, main check | all-zero key against random keys | -0.20 | -0.011% | Not flagged |
+
+PEM decoding was flagged twice in that job, in two processes, while the
+null case was not. So on this runner its time depended on the key. The
+Base64 decoder alone was not flagged in the same process. Its |t| of 2.54
+is below the threshold and is not evidence that it is clean. If the
+difference is real and outside the decoder, it lies in the steps before
+it: the check of the armor, the removal of the line breaks and the string
+they build. That is a hypothesis. The earlier flag on this model, t of
+5.04, had the other sign and a sixth of the size, so the two runs do not
+describe the same effect with any confidence.
+
+For 1.2.0 the diagnosis times those steps alone as well, in the case
+`PEM armor and line breaks`, so that the next run on this model can tell
+them apart from the decoder. The code of PEM decoding in the package is
+the same in 1.2.0.
+
 #### What is not known
 
 - The mechanism. The multiplications are the difference we can see in the
@@ -670,9 +699,10 @@ we can tell, since they run the same instructions for every key.
   from another.
 - Other processors. Nothing was measured on Arm servers, in a browser or on
   a phone. The Apple M2 Max never showed the effect.
-- Whether the decoder of the package depends on the key on the Xeon 8370C.
-  One run of three flagged it, and nothing else in that run looked
-  disturbed. Sixteen later runs did not land on that model.
+- What depends on the key on the Xeon 8370C. PEM decoding was flagged in
+  two of four runs on that model, with opposite signs. In the second, the
+  Base64 decoder alone was not flagged. Which step of decoding is
+  responsible is not known.
 
 Decoding happens when a key file is loaded, and encoding when one is
 saved, once each time. An attacker needs to time that on the machine
@@ -688,9 +718,9 @@ for 1.1.1.
 
 Since 2026-12-06 a scheduled workflow, `.github/workflows/timing.yml`, also
 runs the timing check and both diagnoses every day on four runners at once.
-A push cannot choose the processor model of its runner, and the flag of
-the decoder on the Xeon 8370C is a single run. Sampling every day gives
-that model, and others, a chance to come up again.
+A push cannot choose the processor model of its runner. Sampling every
+day gives the Xeon 8370C, and other models, a chance to come up again. Its
+second run came from that workflow on the day it was added.
 
 ### R-16 The inventory of the audit command reads names only and follows an advisory we have not read
 
@@ -807,6 +837,14 @@ branch and no table on the data. The rest of GHASH is unchanged. The
 AES-256-GCM vectors of NIST CAVP and Wycheproof and the OpenSSL comparison
 pass on the VM, JavaScript and WebAssembly. The diagnosis keeps a copy of
 the code of 1.1.3 to compare with on every run.
+
+The second run of the daily timing workflow measured the code of 1.2.0
+on four more runners: two EPYC 7763, one EPYC 9V74 and one Xeon 8370C.
+None of its GHASH cases was flagged, the largest \|t\| being 2.21. The
+copy of 1.1.3 in the same processes was flagged on both EPYC 7763, t
+17.69 and 18.20 for the all-zero block and -7.45 and -12.12 for the fixed
+block, and not on the EPYC 9V74 this time, where its largest \|t\| was
+1.87.
 
 Cost: sealing 1 MiB took 56.0 ms with 1.2.0 on the Apple M2 Max of the
 README, against 39.0 ms with the code of 1.1.3 measured the same day, 44%

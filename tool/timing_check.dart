@@ -29,8 +29,9 @@
 //   ./timing_check --diagnose-pem
 //
 // runs the cases of risk R-15 in doc/SECURITY_REVIEW.md instead. For
-// decoding: PEM decoding of a private key, a null case, Base64 decoding of
-// the package and the Base64 decoder the package had up to version 1.0.0,
+// decoding: PEM decoding of a private key, a null case, the armor check and
+// line break removal alone, Base64 decoding of the package and the Base64
+// decoder the package had up to version 1.0.0,
 // which is expected to be flagged on some x64 processors. For encoding:
 // PEM encoding of a private key, a null case, Base64 encoding of the
 // package and the Base64 encoder of version 1.1.1, which selected with masks
@@ -1100,6 +1101,16 @@ List<TimingCase> buildPemDiagnosis() {
       randomA,
       randomB,
       decode,
+    ),
+    // The step before Base64 alone: on the Xeon 8370C, PEM decoding was
+    // flagged in a run where Base64 decoding alone was not.
+    rebuilt(
+      'PEM armor and line breaks',
+      'all-zero key',
+      'random keys',
+      zeroA,
+      randomA,
+      (pem) => pemBody(label, pem).codeUnitAt(10),
     ),
     onBody('Base64 decoding of the package', (body) => base64Decode(body)[1]),
     onBody(

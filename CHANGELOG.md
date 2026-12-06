@@ -45,6 +45,10 @@ Tests:
 
 Tooling:
 
+- `./timing_check --diagnose-pem` also times the armor check and the line
+  break removal of PEM decoding alone. On an Intel Xeon 8370C runner PEM
+  decoding of a private key was flagged while the Base64 decoder alone was
+  not (risk R-15).
 - `./timing_check --diagnose-ghash` measures GHASH multiplication with a
   null case and a fixed case, next to a copy of the code of 1.1.3, for
   risk R-17.
