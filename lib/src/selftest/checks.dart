@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import '../aes256_gcm.dart';
 import '../errors.dart';
+import '../hkdf.dart';
+import '../hmac.dart';
 import '../internal/bytes.dart';
 import '../lms.dart';
 import '../ml_dsa_87.dart';
@@ -50,6 +52,9 @@ SelfTestReport runSelfTestChecks(Map<String, SelfTestCheck> checks) {
 /// - SHA-384 and SHA-512: the one-block example of FIPS 180-4.
 /// - AES-256-GCM: test case 16 of the GCM specification of McGrew and Viega.
 /// - LMS: test case 1 of RFC 9858, appendix A, without the HSS wrapper.
+/// - HMAC-SHA-384: test case 2 of RFC 4231. HKDF-SHA-384: the inputs of
+///   test case 1 of RFC 5869, which gives SHA-256 answers only, and 82
+///   bytes of output computed by OpenSSL 3.6.5 (`openssl kdf ... HKDF`).
 /// - ML-KEM-1024 and ML-DSA-87: computed by this package on the Dart VM at
 ///   a version that passes the NIST ACVP and Wycheproof vectors. Keys,
 ///   ciphertexts and signatures are compared through their SHA-384 digest
@@ -66,6 +71,7 @@ final Map<String, SelfTestCheck> selfTestChecks = {
   'ML-DSA-87 key generation': _mlDsaKeyGeneration,
   'ML-DSA-87 signing and verification': _mlDsaSigning,
   'LMS verification': _lmsVerification,
+  'HMAC-SHA-384 and HKDF-SHA-384': _hmacAndHkdf,
   'Secure random number generator': _secureRandom,
 };
 
@@ -255,6 +261,36 @@ bool _lmsVerification() {
   signature[20] ^= 1;
   return !Lms.verify(publicKey, message, signature);
 }
+
+bool _hmacAndHkdf() {
+  const key = [0x4a, 0x65, 0x66, 0x65]; // 'Jefe'
+  final message = 'what do ya want for nothing?'.codeUnits;
+  final tag = HmacSha384.mac(key, message);
+  if (_hex(tag) != _hmacSha384Tag) return false;
+  if (!HmacSha384.verify(key, message, tag)) return false;
+
+  // A changed tag must be refused.
+  tag[47] ^= 1;
+  if (HmacSha384.verify(key, message, tag)) return false;
+
+  // 82 bytes take two blocks, so the block counter is exercised.
+  final okm = HkdfSha384.derive(
+    List.filled(22, 0x0b),
+    82,
+    salt: List.generate(13, (i) => i),
+    info: List.generate(10, (i) => 0xf0 + i),
+  );
+  return _hex(okm) == _hkdfSha384Output;
+}
+
+const String _hmacSha384Tag =
+    'af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e'
+    '8e2240ca5e69e2c78b3239ecfab21649';
+
+const String _hkdfSha384Output =
+    '9b5097a86038b805309076a44b3a9f38063e25b516dcbf369f394cfab43685f7'
+    '48b6457763e4f0204fc5d95d1da3e62587b22eb8943d0fab6bb631a2fe9df1a6'
+    '8c6ce5d56116a52005b3f122b88b39b7251f';
 
 /// Two values of 32 bytes from the generator are equal with a probability
 /// of 2^-256, so equal values mean the generator is broken.

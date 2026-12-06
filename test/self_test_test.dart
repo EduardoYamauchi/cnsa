@@ -23,6 +23,7 @@ void main() {
           'ML-DSA-87 key generation',
           'ML-DSA-87 signing and verification',
           'LMS verification',
+          'HMAC-SHA-384 and HKDF-SHA-384',
           'Secure random number generator',
         ],
       );

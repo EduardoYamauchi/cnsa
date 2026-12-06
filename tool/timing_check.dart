@@ -824,6 +824,54 @@ List<TimingCase> buildCases() {
     );
   }
 
+  // HMAC and HKDF with a secret key. SHA-384 has no table lookup and no
+  // branch on its input, so the time should not depend on the key.
+  {
+    final key = Uint8List(HmacSha384.length);
+    final message = randomBytes(64);
+    cases.add(
+      TimingCase(
+        'HMAC-SHA-384 with the secret key',
+        classA: 'all-zero key',
+        classB: 'random keys',
+        samples: 20000,
+        prepare: (inputClass) {
+          for (var i = 0; i < key.length; i++) {
+            final byte = random.nextInt(256);
+            key[i] = inputClass == 0 ? 0 : byte;
+          }
+        },
+        run: () {
+          for (var round = 0; round < 8; round++) {
+            sink ^= HmacSha384.mac(key, message)[0];
+          }
+        },
+      ),
+    );
+
+    final secret = Uint8List(32);
+    final info = randomBytes(16);
+    cases.add(
+      TimingCase(
+        'HKDF-SHA-384 with the shared secret',
+        classA: 'all-zero secret',
+        classB: 'random secrets',
+        samples: 20000,
+        prepare: (inputClass) {
+          for (var i = 0; i < secret.length; i++) {
+            final byte = random.nextInt(256);
+            secret[i] = inputClass == 0 ? 0 : byte;
+          }
+        },
+        run: () {
+          for (var round = 0; round < 4; round++) {
+            sink ^= HkdfSha384.derive(secret, 32, info: info)[0];
+          }
+        },
+      ),
+    );
+  }
+
   // Tag comparison. An attacker who forges a tag byte by byte needs the
   // running time to depend on where the first wrong byte is, so the classes
   // are two rejected candidates that differ in that position. The control

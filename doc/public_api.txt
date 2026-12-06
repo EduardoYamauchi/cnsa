@@ -30,6 +30,30 @@ sealed class CnsaException implements Exception
 abstract final class CnsaSelfTest
   static SelfTestReport run()
 
+abstract final class HkdfSha384
+  static Uint8List derive(List<int> inputKeyMaterial, int length, {List<int>? salt, List<int> info = const <int>[]})
+  static Uint8List expand(List<int> pseudoRandomKey, int length, {List<int> info = const <int>[]})
+  static Uint8List extract(List<int> inputKeyMaterial, {List<int>? salt})
+  static const int maxLength = 255 * Sha384.length
+  static const int pseudoRandomKeyLength = Sha384.length
+
+abstract final class HkdfSha512
+  static Uint8List derive(List<int> inputKeyMaterial, int length, {List<int>? salt, List<int> info = const <int>[]})
+  static Uint8List expand(List<int> pseudoRandomKey, int length, {List<int> info = const <int>[]})
+  static Uint8List extract(List<int> inputKeyMaterial, {List<int>? salt})
+  static const int maxLength = 255 * Sha512.length
+  static const int pseudoRandomKeyLength = Sha512.length
+
+abstract final class HmacSha384
+  static const int length = Sha384.length
+  static Uint8List mac(List<int> key, List<int> message)
+  static bool verify(List<int> key, List<int> message, List<int> tag)
+
+abstract final class HmacSha512
+  static const int length = Sha512.length
+  static Uint8List mac(List<int> key, List<int> message)
+  static bool verify(List<int> key, List<int> message, List<int> tag)
+
 final class InvalidCiphertextException extends CnsaException
   const InvalidCiphertextException(super.message)
 

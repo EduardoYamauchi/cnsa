@@ -10,7 +10,7 @@ command that finds everything else in your code.
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 [![NIST ACVP](https://img.shields.io/badge/NIST%20ACVP-1422%20cases-2ea043)](#testing)
-[![Wycheproof](https://img.shields.io/badge/Wycheproof-1052%20cases-2ea043)](#testing)
+[![Wycheproof](https://img.shields.io/badge/Wycheproof-1566%20cases-2ea043)](#testing)
 [![interop](https://img.shields.io/badge/interop-OpenSSL%203.6-2ea043?logo=openssl)](#testing)
 [![coverage](https://img.shields.io/badge/coverage-99%25%20enforced%20in%20CI-2ea043)](#project-signals)
 [![dependencies](https://img.shields.io/badge/dependencies-0-2ea043)](pubspec.yaml)
@@ -20,12 +20,13 @@ command that finds everything else in your code.
 [![FIPS 140-3](https://img.shields.io/badge/FIPS%20140--3-not%20validated-bf8700)](#security)
 
 - **Only CNSA 2.0.** ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384, SHA-512
-  and LMS signature verification. Each one at the strength the suite
-  approves, so there is no weaker option to pick by accident.
+  and LMS signature verification, plus HMAC and HKDF built on SHA-384 and
+  SHA-512. Each one at the strength the suite approves, so there is no
+  weaker option to pick by accident.
 - **Pure Dart, zero dependencies.** Runs on mobile, desktop, server and the
   web, compiled to JavaScript or WebAssembly.
 - **Checked against the standards.** 1422 NIST ACVP cases, 750 NIST CAVP
-  cases and 1052 Project Wycheproof cases pass. Keys, key files and
+  cases and 1566 Project Wycheproof cases pass. Keys, key files and
   signatures interoperate with OpenSSL.
 - **Standard key files.** PEM and DER in the PKCS #8 and
   SubjectPublicKeyInfo formats of RFC 9935 and RFC 9881.
@@ -212,6 +213,28 @@ final hasher = Sha512()
 final digest512 = hasher.digest();
 ```
 
+### HMAC and HKDF
+
+```dart
+// A tag that only holders of the key can compute
+final tag = HmacSha384.mac(key, message);
+final genuine = HmacSha384.verify(key, message, tag);
+
+// AES-256-GCM keys from an ML-KEM-1024 shared secret
+final messageKey = HkdfSha384.derive(
+  sent.sharedSecret,
+  Aes256Gcm.keyLength,
+  info: utf8.encode('my-app v1 message key'),
+);
+```
+
+HMAC follows RFC 2104 and HKDF follows RFC 5869, the extract-then-expand
+key derivation that NIST SP 800-56C also describes. Both come with SHA-384
+and SHA-512, the hash functions CNSA 2.0 names, and with no other hash.
+`verify` accepts only a full tag and compares it in constant time.
+`HkdfSha384.extract` and `expand` are there for protocols that specify the
+two steps separately.
+
 ### LMS signature verification
 
 LMS is a hash-based signature scheme that CNSA 2.0 approves for signing
@@ -307,7 +330,7 @@ signature. The last check asks the secure random number generator for two
 values, which must differ. `run` never throws. A check that throws is
 reported as failed, with the text of what it threw.
 
-The nine checks take about 35 ms in an ahead-of-time build on an Apple M2
+The ten checks take about 35 ms in an ahead-of-time build on an Apple M2
 Max. Most of that is one ML-DSA-87 signature of a message picked so that
 signing has to discard 23 attempts, which exercises the rejection loop.
 
@@ -605,9 +628,9 @@ These are facts you can check. Each one links to its evidence.
 | --- | --- | --- |
 | NIST ACVP vectors | All 1422 cases pass: ML-KEM-1024, pure ML-DSA-87, SHA-384, SHA-512 and LMS verification | [`test/acvp`](test/acvp), run on every commit |
 | NIST CAVP vectors | All 750 AES-256-GCM cases with a 96-bit nonce and a 128-bit tag pass | [`test/cavp`](test/cavp), run on every commit |
-| Project Wycheproof | All 1052 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
+| Project Wycheproof | All 1566 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
 | Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
-| Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 20 operations on an Apple M2 Max. ML-DSA key generation varies with the seed, as FIPS 204 specifies. On Linux x64 runners one of the 20, PEM decoding of a private key, was flagged with the Base64 decoder of 1.0.0. With the decoder of 1.1.0 it was flagged once in 35 measurements | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
+| Timing measurement | A statistical test in the style of dudect finds no dependence on secrets in 22 operations on an Apple M2 Max. ML-DSA key generation varies with the seed, as FIPS 204 specifies. On Linux x64 runners one of them, PEM decoding of a private key, was flagged with the Base64 decoder of 1.0.0. With the decoder of 1.1.0 it was flagged once in 35 measurements | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
 | Fuzzing | About 40,000 damaged inputs reach the decoders on every commit, and none gets an undocumented reaction | [`test/fuzz`](test/fuzz), [Fuzzing](doc/SECURITY_REVIEW.md#fuzzing) |
 | Phones | A Flutter app runs 25 checks on an iOS simulator and an Android emulator, the self-test of the package among them. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
@@ -750,10 +773,13 @@ The test suite compares this package with other sources of truth.
 | Wycheproof, AES-256-GCM | 66 cases with 96-bit nonces and 128-bit tags, 27 of them with a modified tag |
 | Wycheproof, ML-KEM-1024 | 580 cases: key generation, encapsulation, decapsulation, invalid keys and ciphertexts |
 | Wycheproof, ML-DSA-87 | 406 cases: signing, verification, invalid keys, and the PKCS #8 and SubjectPublicKeyInfo encodings |
+| Wycheproof, HMAC-SHA-384 and HMAC-SHA-512 | 348 cases, among them truncated tags and modified tags that must not match |
+| Wycheproof, HKDF-SHA-384 and HKDF-SHA-512 | 166 cases, among them requests for more than 255 blocks that must be refused |
 | RFC 8554 and RFC 9858 | The six LMS test cases, with SHA-256 and SHAKE256 at both output lengths |
 | OpenSSL 3.6 interoperability | ML-KEM-1024 and ML-DSA-87 in both directions, with and without context, and key files in all three private key forms |
 | AES-256-GCM | GCM specification test cases 13 to 16, the FIPS 197 example, 50 cases compared with OpenSSL |
 | SHA-384, SHA-512 | FIPS 180-4 examples, 25 input lengths compared with OpenSSL |
+| HMAC, HKDF | Test case 2 of RFC 4231, ten key lengths and seven output lengths up to the maximum compared with OpenSSL, for both hashes |
 | SHA-3, SHAKE | FIPS 202 example, 25 input lengths compared with OpenSSL |
 | Fuzzing of the decoders | About 40,000 damaged inputs per run from a fixed seed: DER, PEM, Base64, key files, raw keys, ciphertexts, ML-DSA signatures, LMS keys and signatures, AES-GCM messages |
 
@@ -791,8 +817,9 @@ valid encoding of the value it returned. The last command above runs
 was checked and what it does not cover.
 
 [`tool/flutter_check`](tool/flutter_check) is a Flutter app that runs the
-nine checks of `CnsaSelfTest.run()`, ten more known answers and six live
-checks through the public API. It passes on an
+checks of `CnsaSelfTest.run()`, ten more known answers and six live
+checks through the public API. With version 1.1, whose self-test had nine
+checks, it passed on an
 iPhone 17 Pro simulator with iOS 26.5 and on a Pixel 7 emulator with
 Android 14. Both were debug builds. A release build on a physical phone has
 not been tested yet.

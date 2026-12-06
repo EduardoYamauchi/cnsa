@@ -2,7 +2,7 @@
 //
 // Wycheproof collects inputs that have broken real implementations: edge
 // cases, malformed encodings and known attacks. This tool copies the files
-// for ML-KEM-1024 and ML-DSA-87 unchanged and keeps, from the AES-GCM file,
+// for ML-KEM-1024, ML-DSA-87, HMAC and HKDF unchanged and keeps, from the AES-GCM file,
 // only the groups this package supports: 256-bit keys, 96-bit nonces and
 // 128-bit tags.
 //
@@ -25,6 +25,10 @@ const _copied = [
   'mldsa_87_sign_seed_test.json',
   'mldsa_87_sign_noseed_test.json',
   'mldsa_87_verify_test.json',
+  'hmac_sha384_test.json',
+  'hmac_sha512_test.json',
+  'hkdf_sha384_test.json',
+  'hkdf_sha512_test.json',
 ];
 
 void main(List<String> arguments) {

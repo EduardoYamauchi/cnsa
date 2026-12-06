@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+Features:
+
+- `HmacSha384` and `HmacSha512`: HMAC of RFC 2104, with `mac` and a
+  `verify` that accepts only a full tag and compares it in constant time.
+- `HkdfSha384` and `HkdfSha512`: HKDF of RFC 5869, with `derive` and the
+  separate `extract` and `expand` steps. The usual use is to turn an
+  ML-KEM-1024 shared secret into AES-256-GCM keys.
+- `CnsaSelfTest.run()` has a tenth check, for HMAC-SHA-384 and
+  HKDF-SHA-384.
+
+Tests:
+
+- The four HMAC and HKDF files of Wycheproof, 514 cases, copied unchanged
+  from the same pinned commit as the others.
+- HMAC and HKDF compared with OpenSSL for both hashes.
+- Two timing cases: HMAC-SHA-384 with a secret key and HKDF-SHA-384 with a
+  secret input.
+
+Tooling:
+
+- `./timing_check --diagnose-ghash` compares GHASH multiplication with a
+  copy written with shifts and masks only, for risk R-17.
+- A workflow runs the timing check and both diagnoses every day on four
+  runners and writes the tables to the run summary, for risks R-15 and
+  R-17.
+
 ## 1.1.3
 
 No change to the code of the package.
