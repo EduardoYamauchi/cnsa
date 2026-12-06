@@ -163,9 +163,11 @@ Fixed in 0.2.0.
   words, one per bit position, and the S-box is a fixed sequence of AND, XOR
   and shift operations. Two blocks are processed at a time.
 - `lib/src/internal/ghash.dart` computes the carry-less product without a
-  table, with Karatsuba's method. Up to 1.1.3 the word products used
-  integer multiplications and masks. From 1.2.0 they use shifts and masks,
-  see R-17.
+  table indexed by the data. Up to 1.1.3 it used Karatsuba's method with
+  word products made of integer multiplications and masks, in 1.2.0 word
+  products made of shifts and masks. From 1.3.0 each bit of the block
+  selects, through a mask, one of 32 copies of the subkey shifted by 0 to
+  31 bits, made once per key. See R-17.
 - Base64 for PEM private keys is computed with arithmetic for the same
   reason.
 
@@ -174,7 +176,7 @@ comparison pass unchanged. The timing check finds no difference between
 all-zero and random inputs for AES encryption, AES key expansion and GHASH.
 
 Cost: sealing 1 MiB took 41 ms on the machine of the README with 0.2.0,
-and takes 56 ms with 1.2.0 (R-17). A native library with hardware AES is
+56 ms with 1.2.0 and takes 46.5 ms with 1.3.0 (R-17). A native library with hardware AES is
 several hundred times faster.
 
 ### R-03 No constant-time guarantee from the Dart runtime
@@ -873,6 +875,30 @@ The running hash it multiplies depends on the subkey. An attacker would
 need to time AES-GCM on the machine that holds the key, on one of these
 processors, and the difference seen was below a fifth of a percent. The
 severity is our assessment.
+
+#### What changed in 1.3.0
+
+GHASH no longer builds word products. The constructor of `GhashKey` makes
+32 copies of the hash subkey shifted up by 0 to 31 bits, five words each.
+For each bit position, the four words of the block give four masks of all
+ones or zero, and each mask selects the copy that lands at its place in
+the 256-bit product. Every copy is read for every block, at addresses that
+do not depend on the data, and nothing branches on the data. It takes
+about half the operations of 1.2.0.
+
+Its results match the bit-by-bit definition of SP 800-38D for every pair
+of single-bit blocks, for 2000 random pairs and for 500 blocks in a row
+with one key, and the AES-256-GCM vectors pass on the VM, JavaScript and
+WebAssembly. The diagnosis now also keeps a copy of the code of 1.2.0,
+measured on a fixed block.
+
+On the Apple M2 Max, three runs of the diagnosis flagged none of its six
+cases, the largest \|t\| being 1.97, and the main check gave t -0.27 for
+GHASH. GHASH alone multiplies 1 MiB in 15.9 ms against 25.8 ms for the
+code of 1.2.0, and sealing 1 MiB takes 46.5 ms against 56.0 ms.
+
+The new code has not yet been measured on the AMD processors where R-17
+showed. Until it has, the evidence for it is that of the M2 Max only.
 
 What stays open: nine runs on two AMD models are a small sample. The daily
 timing workflow keeps measuring both versions, and the summary of each run

@@ -2,6 +2,15 @@
 
 ## 1.3.0
 
+Performance:
+
+- GHASH keeps 32 copies of the hash subkey, shifted by 0 to 31 bits, made
+  once per key. Each bit of the block selects one copy through a mask, so
+  the product takes about half the operations of 1.2.0, still with no
+  table indexed by the data and no branch on it (risk R-17). AES-256-GCM
+  seals 1 MiB in 46.5 ms instead of 56 ms on an Apple M2 Max. The code of
+  1.1.3, without the timing problem of R-17, took 39 ms.
+
 Features:
 
 - `cnsa:audit --inventory` reads OpenSSH keys: one-line public keys in

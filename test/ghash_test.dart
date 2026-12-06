@@ -44,6 +44,23 @@ void main() {
       }
     });
 
+    test('keeps its copies of H across many blocks', () {
+      final random = Random(1207);
+      Uint8List randomBlock() => Uint8List.fromList(
+        List<int>.generate(16, (_) => random.nextInt(256)),
+      );
+
+      final h = randomBlock();
+      final key = GhashKey(h);
+      var y = randomBlock();
+      for (var i = 0; i < 500; i++) {
+        final expected = _referenceMultiply(y, h);
+        key.multiply(y);
+        expect(hexEncode(y), hexEncode(expected), reason: 'block $i');
+        y = Uint8List.fromList(y)..[i % 16] ^= random.nextInt(256);
+      }
+    });
+
     test('matches the definition on single bits and extreme blocks', () {
       final blocks = <Uint8List>[
         Uint8List(16),
