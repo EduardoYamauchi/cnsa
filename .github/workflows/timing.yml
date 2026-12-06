@@ -1,0 +1,45 @@
+name: Timing on many runners
+
+# Risks R-15 and R-17 of doc/SECURITY_REVIEW.md were flagged on some
+# processor models only, and a run cannot choose the model of its runner.
+# This workflow runs the timing check and both diagnoses every day on four
+# runners at once, so measurements accumulate on as many models as GitHub
+# hands out. Each job writes its tables, with the processor model, to the
+# summary of the run. It never fails on a flag: a shared runner is noisy,
+# and the results are there to be read and compared over many days.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  timing:
+    name: Timing, sample ${{ matrix.sample }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: dart compile exe tool/timing_check.dart -o timing_check
+      - run: lscpu | grep -E 'Model name|^CPU\(s\)'
+      # Exit code 1 means a flag, which is the information this workflow
+      # collects. Any other failure of the tool fails the job.
+      - name: Run the timing check and both diagnoses
+        run: |
+          for mode in "" --diagnose-pem --diagnose-ghash; do
+            status=0
+            ./timing_check $mode || status=$?
+            if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+              exit "$status"
+            fi
+          done

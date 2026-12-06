@@ -681,6 +681,12 @@ processor it landed on. A flag in that job is a warning and does not fail
 the build, so it has to be read before each release. We did not do that
 for 1.1.1.
 
+Since 2026-12-06 a scheduled workflow, `.github/workflows/timing.yml`, also
+runs the timing check and both diagnoses every day on four runners at once.
+A push cannot choose the processor model of its runner, and the flag of
+the decoder on the Xeon 8370C is a single run. Sampling every day gives
+that model, and others, a chance to come up again.
+
 ### R-16 The inventory of the audit command reads names only and follows an advisory we have not read
 
 `dart run cnsa:audit --inventory` and the rules `other-curve`, `eddsa`,
