@@ -122,179 +122,160 @@ void main() {
     });
   });
 
-  group(
-    'scanKeyFile with keys and certificates of OpenSSL',
-    () {
-      late Directory workspace;
+  group('scanKeyFile with keys and certificates of OpenSSL', () {
+    late Directory workspace;
 
-      setUp(() {
-        workspace = Directory.systemTemp.createTempSync('cnsa_key_files_');
-      });
+    setUp(() {
+      workspace = Directory.systemTemp.createTempSync('cnsa_key_files_');
+    });
 
-      tearDown(() {
-        workspace.deleteSync(recursive: true);
-      });
+    tearDown(() {
+      workspace.deleteSync(recursive: true);
+    });
 
-      /// Runs `openssl` in the workspace and returns the bytes of [output].
-      Uint8List openssl(List<String> arguments, String output) {
-        final result = Process.runSync(
-          'openssl',
-          arguments,
-          workingDirectory: workspace.path,
-        );
-        expect(result.exitCode, 0, reason: '${result.stderr}');
-        return File('${workspace.path}/$output').readAsBytesSync();
-      }
+    /// Runs `openssl` in the workspace and returns the bytes of [output].
+    Uint8List openssl(List<String> arguments, String output) {
+      final result = Process.runSync(
+        'openssl',
+        arguments,
+        workingDirectory: workspace.path,
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      return File('${workspace.path}/$output').readAsBytesSync();
+    }
 
-      /// A self-signed certificate for the key in [keyFile], signed with
-      /// SHA-384.
-      Uint8List certificate(
-        String keyFile,
-        String output, {
-        bool der = false,
-      }) => openssl([
-        'req',
-        '-new',
-        '-x509',
-        '-key',
-        keyFile,
-        '-sha384',
-        '-subj',
-        '/CN=cnsa audit test',
-        '-days',
-        '1',
-        if (der) ...['-outform', 'DER'],
-        '-out',
-        output,
-      ], output);
-
-      test('reads RSA keys with their size', () {
-        final private = openssl([
-          'genpkey',
-          '-algorithm',
-          'RSA',
-          '-pkeyopt',
-          'rsa_keygen_bits:2048',
-          '-out',
-          'rsa.pem',
-        ], 'rsa.pem');
-        expect(_describe(scanKeyFile('rsa.pem', private)), [
-          '1 RSA-2048 unspecified private key',
-        ]);
-        final public = openssl([
-          'pkey',
-          '-in',
-          'rsa.pem',
-          '-pubout',
-          '-out',
-          'rsa.pub',
-        ], 'rsa.pub');
-        expect(_describe(scanKeyFile('rsa.pub', public)), [
-          '1 RSA-2048 unspecified public key',
-        ]);
-        final traditional = openssl([
-          'pkey',
-          '-in',
-          'rsa.pem',
-          '-traditional',
-          '-out',
-          'rsa.key',
-        ], 'rsa.key');
-        expect(_describe(scanKeyFile('rsa.key', traditional)), [
-          '1 RSA-2048 unspecified private key',
-        ]);
-        expect(
-          _describe(scanKeyFile('rsa.crt', certificate('rsa.pem', 'rsa.crt'))),
-          [
-            '1 RSA-2048 unspecified certificate key',
-            '1 RSA signature certificate signature',
-          ],
-        );
-      });
-
-      test('reads the curve of an EC key, in PEM and DER', () {
-        final private = openssl([
-          'genpkey',
-          '-algorithm',
-          'EC',
-          '-pkeyopt',
-          'ec_paramgen_curve:P-384',
-          '-out',
-          'ec.pem',
-        ], 'ec.pem');
-        expect(_describe(scanKeyFile('ec.pem', private)), [
-          '1 P-384 unspecified private key',
-        ]);
-        final sec1 = openssl([
-          'ec',
-          '-in',
-          'ec.pem',
-          '-out',
-          'ec.key',
-        ], 'ec.key');
-        expect(_describe(scanKeyFile('ec.key', sec1)), [
-          '1 P-384 unspecified private key',
-        ]);
-        final der = certificate('ec.pem', 'ec.der', der: true);
-        expect(_describe(scanKeyFile('ec.der', der)), [
-          '1 P-384 unspecified certificate key',
-          '1 ECDSA signature certificate signature',
-        ]);
-      });
-
-      test('reads Ed25519 and X25519 keys', () {
-        final ed = openssl([
-          'genpkey',
-          '-algorithm',
-          'ED25519',
-          '-out',
-          'ed.pem',
-        ], 'ed.pem');
-        expect(_describe(scanKeyFile('ed.pem', ed)), [
-          '1 Ed25519 signature private key',
-        ]);
-        expect(
-          _describe(scanKeyFile('ed.crt', certificate('ed.pem', 'ed.crt'))),
-          [
-            '1 Ed25519 signature certificate key',
-            '1 Ed25519 signature certificate signature',
-          ],
-        );
-        final x = openssl([
-          'genpkey',
-          '-algorithm',
-          'X25519',
-          '-out',
-          'x.pem',
-        ], 'x.pem');
-        expect(_describe(scanKeyFile('x.pem', x)), [
-          '1 X25519 key-establishment private key',
-        ]);
-      });
-
-      test('skips an encrypted private key', () {
+    /// A self-signed certificate for the key in [keyFile], signed with
+    /// SHA-384.
+    Uint8List certificate(String keyFile, String output, {bool der = false}) =>
         openssl([
-          'genpkey',
-          '-algorithm',
-          'ED25519',
+          'req',
+          '-new',
+          '-x509',
+          '-key',
+          keyFile,
+          '-sha384',
+          '-subj',
+          '/CN=cnsa audit test',
+          '-days',
+          '1',
+          if (der) ...['-outform', 'DER'],
           '-out',
-          'ed.pem',
-        ], 'ed.pem');
-        final encrypted = openssl([
-          'pkcs8',
-          '-topk8',
-          '-in',
-          'ed.pem',
-          '-passout',
-          'pass:not-a-secret',
-          '-out',
-          'encrypted.pem',
-        ], 'encrypted.pem');
-        expect(scanKeyFile('encrypted.pem', encrypted), isEmpty);
-      });
-    },
-    skip: _hasOpenssl() ? null : 'needs the openssl command line tool',
-  );
+          output,
+        ], output);
+
+    test('reads RSA keys with their size', () {
+      final private = openssl([
+        'genpkey',
+        '-algorithm',
+        'RSA',
+        '-pkeyopt',
+        'rsa_keygen_bits:2048',
+        '-out',
+        'rsa.pem',
+      ], 'rsa.pem');
+      expect(_describe(scanKeyFile('rsa.pem', private)), [
+        '1 RSA-2048 unspecified private key',
+      ]);
+      final public = openssl([
+        'pkey',
+        '-in',
+        'rsa.pem',
+        '-pubout',
+        '-out',
+        'rsa.pub',
+      ], 'rsa.pub');
+      expect(_describe(scanKeyFile('rsa.pub', public)), [
+        '1 RSA-2048 unspecified public key',
+      ]);
+      final traditional = openssl([
+        'pkey',
+        '-in',
+        'rsa.pem',
+        '-traditional',
+        '-out',
+        'rsa.key',
+      ], 'rsa.key');
+      expect(_describe(scanKeyFile('rsa.key', traditional)), [
+        '1 RSA-2048 unspecified private key',
+      ]);
+      expect(
+        _describe(scanKeyFile('rsa.crt', certificate('rsa.pem', 'rsa.crt'))),
+        [
+          '1 RSA-2048 unspecified certificate key',
+          '1 RSA signature certificate signature',
+        ],
+      );
+    });
+
+    test('reads the curve of an EC key, in PEM and DER', () {
+      final private = openssl([
+        'genpkey',
+        '-algorithm',
+        'EC',
+        '-pkeyopt',
+        'ec_paramgen_curve:P-384',
+        '-out',
+        'ec.pem',
+      ], 'ec.pem');
+      expect(_describe(scanKeyFile('ec.pem', private)), [
+        '1 P-384 unspecified private key',
+      ]);
+      final sec1 = openssl(['ec', '-in', 'ec.pem', '-out', 'ec.key'], 'ec.key');
+      expect(_describe(scanKeyFile('ec.key', sec1)), [
+        '1 P-384 unspecified private key',
+      ]);
+      final der = certificate('ec.pem', 'ec.der', der: true);
+      expect(_describe(scanKeyFile('ec.der', der)), [
+        '1 P-384 unspecified certificate key',
+        '1 ECDSA signature certificate signature',
+      ]);
+    });
+
+    test('reads Ed25519 and X25519 keys', () {
+      final ed = openssl([
+        'genpkey',
+        '-algorithm',
+        'ED25519',
+        '-out',
+        'ed.pem',
+      ], 'ed.pem');
+      expect(_describe(scanKeyFile('ed.pem', ed)), [
+        '1 Ed25519 signature private key',
+      ]);
+      expect(
+        _describe(scanKeyFile('ed.crt', certificate('ed.pem', 'ed.crt'))),
+        [
+          '1 Ed25519 signature certificate key',
+          '1 Ed25519 signature certificate signature',
+        ],
+      );
+      final x = openssl([
+        'genpkey',
+        '-algorithm',
+        'X25519',
+        '-out',
+        'x.pem',
+      ], 'x.pem');
+      expect(_describe(scanKeyFile('x.pem', x)), [
+        '1 X25519 key-establishment private key',
+      ]);
+    });
+
+    test('skips an encrypted private key', () {
+      openssl(['genpkey', '-algorithm', 'ED25519', '-out', 'ed.pem'], 'ed.pem');
+      final encrypted = openssl([
+        'pkcs8',
+        '-topk8',
+        '-in',
+        'ed.pem',
+        '-passout',
+        'pass:not-a-secret',
+        '-out',
+        'encrypted.pem',
+      ], 'encrypted.pem');
+      expect(scanKeyFile('encrypted.pem', encrypted), isEmpty);
+    });
+  }, skip: _hasOpenssl() ? null : 'needs the openssl command line tool');
 
   group('the inventory', () {
     test('lists key files next to the source and marks the suite', () {
