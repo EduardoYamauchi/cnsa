@@ -44,9 +44,10 @@
 // runs the cases of risk R-17: GHASH multiplication of the package on an
 // all-zero block, a null case and a fixed case, next to a copy of the code
 // of 1.1.3, which used integer multiplications and was flagged on AMD EPYC
-// processors, a copy of the code of 1.2.0, built from shifts and masks, and
-// an unreleased version whose masks came from the block, flagged on an AMD
-// EPYC 9V74. The copies are printed for information. The exit code is 1 if a case of
+// processors, and two faster versions that were not released: one whose
+// masks came from the block, flagged on an AMD EPYC 9V74, and one whose
+// masks came from the key, flagged on an Intel Xeon 8370C. The copies are
+// printed for information. The exit code is 1 if a case of
 // the package is flagged.
 //
 // When the environment variable GITHUB_STEP_SUMMARY names a file, as it does
@@ -1394,51 +1395,65 @@ final class MultipliedGhashKey {
   }
 }
 
-/// A copy of `GhashKey` as it was in 1.2.0, when it built the product
-/// from 32-bit word products made of shifts and masks. Kept to compare
-/// with the package, for risk R-17.
-final class ShiftAndMaskGhashKey {
+/// A second version of `GhashKey` written for 1.3.0 and not released: the
+/// 128 bits of H became masks once per key, and each selected the block
+/// shifted into its place. Multiplying the all-zero block was flagged on an
+/// Intel Xeon 8370C. Kept to compare with the package, for risk R-17.
+final class KeyMaskGhashKey {
   /// Prepares multiplication by the 16-byte hash subkey [h].
-  ShiftAndMaskGhashKey(Uint8List h) {
+  KeyMaskGhashKey(Uint8List h) {
     final view = ByteData.sublistView(h);
-    _h0 = view.getUint32(12);
-    _h1 = view.getUint32(8);
-    _h2 = view.getUint32(4);
-    _h3 = view.getUint32(0);
+    final words = [
+      view.getUint32(12),
+      view.getUint32(8),
+      view.getUint32(4),
+      view.getUint32(0),
+    ];
+    for (var k = 0; k < 4; k++) {
+      for (var i = 0; i < 32; i++) {
+        _masks[32 * k + i] = -((words[k] >>> i) & 1) & 0xffffffff;
+      }
+    }
   }
 
-  // The subkey as an integer, least significant word first.
-  late final int _h0;
-  late final int _h1;
-  late final int _h2;
-  late final int _h3;
+  // Bit i of word k of H, least significant word first, as a mask of all
+  // ones or zero at 32 * k + i.
+  final Uint32List _masks = Uint32List(128);
 
-  final Uint32List _low = Uint32List(4);
-  final Uint32List _high = Uint32List(4);
-  final Uint32List _middle = Uint32List(4);
   final Uint32List _product = Uint32List(8);
-
-  // The result of the last call to [_multiply32].
-  int _wordLow = 0;
-  int _wordHigh = 0;
 
   /// Replaces the 16-byte block [y] with `y * H`.
   void multiply(Uint8List y) {
     final view = ByteData.sublistView(y);
-    final a0 = view.getUint32(12);
-    final a1 = view.getUint32(8);
-    final a2 = view.getUint32(4);
-    final a3 = view.getUint32(0);
+    // The block shifted up by i bits, five words, least significant first.
+    var t0 = view.getUint32(12);
+    var t1 = view.getUint32(8);
+    var t2 = view.getUint32(4);
+    var t3 = view.getUint32(0);
+    var t4 = 0;
 
-    // Karatsuba: three 64-bit products instead of four.
-    final low = _low;
-    final high = _high;
-    final middle = _middle;
-    _multiply64(a0, a1, _h0, _h1, low);
-    _multiply64(a2, a3, _h2, _h3, high);
-    _multiply64(a0 ^ a2, a1 ^ a3, _h0 ^ _h2, _h1 ^ _h3, middle);
-    for (var i = 0; i < 4; i++) {
-      middle[i] ^= low[i] ^ high[i];
+    // Bit i of word k of H adds the block shifted up by 32 * k + i bits.
+    // One pass over i serves the four words of H, which share the shift.
+    final masks = _masks;
+    var c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0, c6 = 0, c7 = 0;
+    for (var i = 0; i < 32; i++) {
+      final m0 = masks[i];
+      final m1 = masks[32 + i];
+      final m2 = masks[64 + i];
+      final m3 = masks[96 + i];
+      c0 ^= t0 & m0;
+      c1 ^= (t1 & m0) ^ (t0 & m1);
+      c2 ^= (t2 & m0) ^ (t1 & m1) ^ (t0 & m2);
+      c3 ^= (t3 & m0) ^ (t2 & m1) ^ (t1 & m2) ^ (t0 & m3);
+      c4 ^= (t4 & m0) ^ (t3 & m1) ^ (t2 & m2) ^ (t1 & m3);
+      c5 ^= (t4 & m1) ^ (t3 & m2) ^ (t2 & m3);
+      c6 ^= (t4 & m2) ^ (t3 & m3);
+      c7 ^= t4 & m3;
+      t4 = ((t4 << 1) | (t3 >>> 31)) & 0xffffffff;
+      t3 = ((t3 << 1) | (t2 >>> 31)) & 0xffffffff;
+      t2 = ((t2 << 1) | (t1 >>> 31)) & 0xffffffff;
+      t1 = ((t1 << 1) | (t0 >>> 31)) & 0xffffffff;
+      t0 = (t0 << 1) & 0xffffffff;
     }
 
     // GCM numbers the bits of a block from the most significant end. Read
@@ -1446,14 +1461,6 @@ final class ShiftAndMaskGhashKey {
     // is their 255-bit product, which has to move up by one bit to line up
     // with the 256-bit result.
     final z = _product;
-    final c0 = low[0];
-    final c1 = low[1];
-    final c2 = low[2] ^ middle[0];
-    final c3 = low[3] ^ middle[1];
-    final c4 = high[0] ^ middle[2];
-    final c5 = high[1] ^ middle[3];
-    final c6 = high[2];
-    final c7 = high[3];
     z[0] = c0 << 1;
     z[1] = (c1 << 1) | (c0 >>> 31);
     z[2] = (c2 << 1) | (c1 >>> 31);
@@ -1478,47 +1485,11 @@ final class ShiftAndMaskGhashKey {
       ..setUint32(8, z[5])
       ..setUint32(12, z[4]);
   }
-
-  /// Writes the 128-bit carry-less product of the 64-bit values `a1:a0` and
-  /// `b1:b0` to [out], least significant word first.
-  void _multiply64(int a0, int a1, int b0, int b1, Uint32List out) {
-    _multiply32(a0, b0);
-    final lowLow = _wordLow;
-    final lowHigh = _wordHigh;
-    _multiply32(a1, b1);
-    final highLow = _wordLow;
-    final highHigh = _wordHigh;
-    _multiply32(a0 ^ a1, b0 ^ b1);
-    final middleLow = _wordLow ^ lowLow ^ highLow;
-    final middleHigh = _wordHigh ^ lowHigh ^ highHigh;
-    out[0] = lowLow;
-    out[1] = lowHigh ^ middleLow;
-    out[2] = highLow ^ middleHigh;
-    out[3] = highHigh;
-  }
-
-  /// Computes the 64-bit carry-less product of two 32-bit words and leaves
-  /// its halves in [_wordLow] and [_wordHigh].
-  ///
-  /// Each bit of [b] selects a copy of [a] through a mask of all ones or
-  /// zero, and the copy is shifted into place. The loop runs 32 times for
-  /// every input.
-  void _multiply32(int a, int b) {
-    var low = a & -(b & 1) & 0xffffffff;
-    var high = 0;
-    for (var i = 1; i < 32; i++) {
-      final term = a & -((b >>> i) & 1) & 0xffffffff;
-      low ^= (term << i) & 0xffffffff;
-      high ^= term >>> (32 - i);
-    }
-    _wordLow = low;
-    _wordHigh = high;
-  }
 }
 
-/// A version of `GhashKey` written for 1.3.0 and not released: each bit of
-/// the block selected one of 32 copies of H shifted by 0 to 31 bits. Its
-/// fixed case was flagged on an AMD EPYC 9V74. Kept to compare with the
+/// A first version of `GhashKey` written for 1.3.0 and not released: each
+/// bit of the block selected one of 32 copies of H shifted by 0 to 31 bits.
+/// Its fixed case was flagged on an AMD EPYC 9V74. Kept to compare with the
 /// package, for risk R-17.
 final class BlockMaskGhashKey {
   /// Prepares multiplication by the 16-byte hash subkey [h].
@@ -1623,7 +1594,7 @@ List<TimingCase> buildGhashDiagnosis() {
   final hashKey = randomBytes(16);
   final package = GhashKey(hashKey);
   final previous = MultipliedGhashKey(hashKey);
-  final shiftAndMask = ShiftAndMaskGhashKey(hashKey);
+  final keyMask = KeyMaskGhashKey(hashKey);
   final blockMask = BlockMaskGhashKey(hashKey);
 
   // The copies must give the same product, or the comparison is void.
@@ -1631,21 +1602,19 @@ List<TimingCase> buildGhashDiagnosis() {
     final block = randomBytes(16);
     final expected = Uint8List.fromList(block);
     final actual = Uint8List.fromList(block);
-    final actual120 = Uint8List.fromList(block);
+    final actualKeyMask = Uint8List.fromList(block);
     final actualBlockMask = Uint8List.fromList(block);
     package.multiply(expected);
     previous.multiply(actual);
-    shiftAndMask.multiply(actual120);
+    keyMask.multiply(actualKeyMask);
     blockMask.multiply(actualBlockMask);
     for (var i = 0; i < 16; i++) {
       if (expected[i] != actual[i]) {
         throw StateError('The copy of 1.1.3 gives another product');
       }
-      if (expected[i] != actual120[i]) {
-        throw StateError('The copy of 1.2.0 gives another product');
-      }
-      if (expected[i] != actualBlockMask[i]) {
-        throw StateError('The unreleased version gives another product');
+      if (expected[i] != actualBlockMask[i] ||
+          expected[i] != actualKeyMask[i]) {
+        throw StateError('An unreleased version gives another product');
       }
     }
   }
@@ -1734,21 +1703,21 @@ List<TimingCase> buildGhashDiagnosis() {
       information: previousInformation,
     ),
     multiplied(
-      'GHASH multiplication of 1.2.0, fixed case',
-      'one fixed random block',
-      'random blocks',
-      fixedBlocks,
-      randomA,
-      shiftAndMask.multiply,
-      information: 'code of 1.2.0, kept to compare',
-    ),
-    multiplied(
       'GHASH multiplication with masks from the block, fixed case',
       'one fixed random block',
       'random blocks',
       fixedBlocks,
       randomA,
       blockMask.multiply,
+      information: 'unreleased version, kept to compare',
+    ),
+    multiplied(
+      'GHASH multiplication with masks from the key',
+      'all-zero block',
+      'random blocks',
+      zeroBlocks,
+      randomA,
+      keyMask.multiply,
       information: 'unreleased version, kept to compare',
     ),
   ];

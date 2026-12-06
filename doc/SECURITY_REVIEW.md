@@ -163,11 +163,9 @@ Fixed in 0.2.0.
   words, one per bit position, and the S-box is a fixed sequence of AND, XOR
   and shift operations. Two blocks are processed at a time.
 - `lib/src/internal/ghash.dart` computes the carry-less product without a
-  table indexed by the data. Up to 1.1.3 it used Karatsuba's method with
-  word products made of integer multiplications and masks, in 1.2.0 word
-  products made of shifts and masks. From 1.3.0 the 128 bits of the
-  subkey become masks once per key, and each mask selects the block,
-  shifted into its place. See R-17.
+  table, with Karatsuba's method. Up to 1.1.3 the word products used
+  integer multiplications and masks. From 1.2.0 they use shifts and masks,
+  see R-17.
 - Base64 for PEM private keys is computed with arithmetic for the same
   reason.
 
@@ -176,7 +174,7 @@ comparison pass unchanged. The timing check finds no difference between
 all-zero and random inputs for AES encryption, AES key expansion and GHASH.
 
 Cost: sealing 1 MiB took 41 ms on the machine of the README with 0.2.0,
-56 ms with 1.2.0 and takes 46 ms with 1.3.0 (R-17). A native library with hardware AES is
+and takes 56 ms since 1.2.0 (R-17). A native library with hardware AES is
 several hundred times faster.
 
 ### R-03 No constant-time guarantee from the Dart runtime
@@ -876,39 +874,44 @@ need to time AES-GCM on the machine that holds the key, on one of these
 processors, and the difference seen was below a fifth of a percent. The
 severity is our assessment.
 
-#### What changed in 1.3.0
+#### Two faster versions, tried for 1.3.0 and not released
 
-GHASH no longer builds word products. The constructor of `GhashKey` turns
-each of the 128 bits of the hash subkey into a mask of all ones or zero.
-The block is shifted up one bit at a time, 32 times, as five words, and
-for each of the four words of the subkey the mask of that bit selects the
-shifted block for its place in the 256-bit product. As in 1.2.0 the masks
-come from the key: the block only goes through shifts, AND and
-exclusive-or, never selects anything, never indexes a table, and nothing
-branches on it. It takes about half the operations of 1.2.0.
+The code of 1.2.0 is about 44% slower than that of 1.1.3. Two versions
+without word products were written to win the time back. Both gave the
+same products as the package and passed the AES-256-GCM vectors on the VM,
+JavaScript and WebAssembly, and both took about 15.5 ms to multiply 1 MiB
+on the Apple M2 Max, against 25.8 ms for the code of 1.2.0. Sealing 1 MiB
+would have taken about 46 ms instead of 56 ms.
 
-A first version, written the same day and not released, took its masks
-from the block instead: each bit of the block selected one of 32 copies
-of the subkey, shifted by 0 to 31 bits. It was as fast. In twelve CI runs
-of the daily timing workflow on 2026-12-06 its fixed case was flagged once
-on an AMD EPYC 9V74, t 11.41, and gave t 2.97 and 3.89 in the two other
-runs on that model, all positive like the code of 1.1.3 there. The code of
-1.2.0, measured in the same processes, gave t 0.44, 1.09 and 0.43. On
-Intel Xeon Platinum 8573C, AMD EPYC 7763 and AMD EPYC 9V45 none of its
-cases was flagged. That version was replaced before release. The
-diagnosis keeps a copy of it, and of the code of 1.2.0, to compare with.
+- Masks from the block. 32 copies of the subkey, shifted by 0 to 31 bits,
+  are made once per key, and each bit of the block selects one of them
+  through a mask.
+- Masks from the key. The 128 bits of the subkey become masks once per
+  key, and the block is shifted up one bit at a time. Each mask selects
+  the shifted block for its place in the product. The block only goes
+  through shifts, AND and exclusive-or, as in 1.2.0.
 
-Why the source of the masks would matter on that processor is not known.
-That the code of 1.1.3 and the unreleased version both gave the block a
-selecting role, as an operand of a multiplication or as a mask, and the
-code of 1.2.0 did not, is an observation and not an explanation.
+They were measured on 2026-12-06 in 38 jobs of CI and of the daily timing
+workflow, started by hand. The first version ran as the code of the package
+and then as a copy in the diagnosis, the second as the code of the
+package. The copy of 1.2.0 measured in the same processes.
 
-The released code matches the bit-by-bit definition of SP 800-38D for
-every pair of single-bit blocks, for 2000 random pairs and for 500 blocks
-in a row with one key, and the AES-256-GCM vectors pass on the VM,
-JavaScript and WebAssembly. GHASH alone multiplies 1 MiB in 15.5 ms on the
-Apple M2 Max, against 25.8 ms for the code of 1.2.0, and sealing 1 MiB
-takes 46 ms against 56.0 ms.
+| Version | Flagged | Where | Largest \|t\| elsewhere on that model |
+| --- | --- | --- | --- |
+| Masks from the block | 1 of 38 | AMD EPYC 9V74, fixed case, t 11.41. Its fixed case on that model in the 7 runs: 2.97, 3.89, 11.41, -0.37, 0.33, 0.98, 1.45 | 3.89 |
+| Masks from the key | 1 of 25 | Intel Xeon Platinum 8370C, all-zero block, t 25.18 in the diagnosis and 12.39 in the main check of the same job, +0.67% and +0.26%. Its null case and fixed case in that job: 0.35 and -0.22 | one run on that model |
+| 1.2.0, the code kept | 0 of 38 | | 2.32, on an Intel Xeon Platinum 8573C |
+
+The processors in these jobs were AMD EPYC 7763, 9V45 and 9V74, and Intel
+Xeon Platinum 8573C and 8370C, Xeon 6975P-C and Xeon 6973P-C.
+
+How we read it. Each faster version was flagged on one model, far above
+the threshold, in a job where its own null case was not. The second one
+was flagged with the all-zero block, where every word of the block is
+zero. Why either one depends on the data on those processors is not
+known, and we make no claim about it. Both were left out, and 1.3.0
+keeps the code of 1.2.0. The diagnosis keeps a copy of each to compare
+with, next to the copy of 1.1.3.
 
 What stays open: nine runs on two AMD models are a small sample. The daily
 timing workflow keeps measuring both versions, and the summary of each run

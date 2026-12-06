@@ -2,15 +2,6 @@
 
 ## 1.3.0
 
-Performance:
-
-- GHASH turns the 128 bits of the hash subkey into masks once per key and
-  shifts the block one bit at a time, so the product takes about half the
-  operations of 1.2.0 (risk R-17). As in 1.2.0 the masks come from the
-  key: the block only goes through shifts, AND and XOR, never selects
-  anything and never indexes a table. AES-256-GCM seals 1 MiB in 46 ms
-  instead of 56 ms on an Apple M2 Max. The code of 1.1.3 took 39 ms.
-
 Features:
 
 - `cnsa:audit --inventory` reads OpenSSH keys: one-line public keys in
@@ -26,6 +17,14 @@ Fixes:
 
 - The text report of the inventory printed `outside CNSA 2.0 ()` for an
   algorithm found only in key files. It now prints `outside CNSA 2.0`.
+
+Tooling:
+
+- `./timing_check --diagnose-ghash` measures two faster GHASH versions
+  that were written for this release and not released, next to the code
+  of 1.1.3. Each was flagged on one processor model in CI runs, an AMD
+  EPYC 9V74 and an Intel Xeon Platinum 8370C, while the GHASH of 1.2.0, kept in
+  1.3.0, was not flagged in any of the 38 runs (risk R-17).
 
 ## 1.2.0
 

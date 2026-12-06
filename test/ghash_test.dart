@@ -44,7 +44,7 @@ void main() {
       }
     });
 
-    test('keeps its copies of H across many blocks', () {
+    test('gives the same products across many blocks with one key', () {
       final random = Random(1207);
       Uint8List randomBlock() => Uint8List.fromList(
         List<int>.generate(16, (_) => random.nextInt(256)),
