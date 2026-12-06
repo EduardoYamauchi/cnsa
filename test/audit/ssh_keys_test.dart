@@ -294,108 +294,104 @@ void main() {
     });
   });
 
-  group(
-    'keys made by ssh-keygen',
-    () {
-      late Directory workspace;
+  group('keys made by ssh-keygen', () {
+    late Directory workspace;
 
-      setUp(() {
-        workspace = Directory.systemTemp.createTempSync('cnsa_ssh_keys_');
-      });
+    setUp(() {
+      workspace = Directory.systemTemp.createTempSync('cnsa_ssh_keys_');
+    });
 
-      tearDown(() {
-        workspace.deleteSync(recursive: true);
-      });
+    tearDown(() {
+      workspace.deleteSync(recursive: true);
+    });
 
-      /// Runs `ssh-keygen` in the workspace and returns the scan of [output].
-      List<String> sshKeygen(List<String> arguments, String output) {
-        final result = Process.runSync(
-          'ssh-keygen',
-          arguments,
-          workingDirectory: workspace.path,
-        );
-        expect(result.exitCode, 0, reason: '${result.stderr}');
-        final file = File('${workspace.path}/$output');
-        return _describe(scanKeyFile(output, file.readAsBytesSync()));
-      }
+    /// Runs `ssh-keygen` in the workspace and returns the scan of [output].
+    List<String> sshKeygen(List<String> arguments, String output) {
+      final result = Process.runSync(
+        'ssh-keygen',
+        arguments,
+        workingDirectory: workspace.path,
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      final file = File('${workspace.path}/$output');
+      return _describe(scanKeyFile(output, file.readAsBytesSync()));
+    }
 
-      test('reads Ed25519, ECDSA and RSA keys, encrypted or not', () {
-        expect(sshKeygen(['-q', '-t', 'ed25519', '-N', '', '-f', 'ed'], 'ed'), [
-          '1:1 Ed25519 signature private key',
-        ]);
-        expect(sshKeygen(['-l', '-f', 'ed.pub'], 'ed.pub'), [
-          '1:1 Ed25519 signature public key',
-        ]);
-        expect(
-          sshKeygen([
-            '-q',
-            '-t',
-            'ecdsa',
-            '-b',
-            '384',
-            '-N',
-            '',
-            '-f',
-            'ec',
-          ], 'ec'),
-          ['1:1 P-384 signature private key'],
-        );
-        expect(
-          sshKeygen([
-            '-q',
-            '-t',
-            'rsa',
-            '-b',
-            '2048',
-            '-N',
-            'not-a-secret',
-            '-f',
-            'rsa',
-          ], 'rsa'),
-          ['1:1 RSA-2048 signature private key'],
-        );
-        expect(sshKeygen(['-l', '-f', 'rsa.pub'], 'rsa.pub'), [
-          '1:1 RSA-2048 signature public key',
-        ]);
-      });
-
-      test('reads a certificate and the export of RFC 4716', () {
-        sshKeygen(['-q', '-t', 'ed25519', '-N', '', '-f', 'ca'], 'ca');
+    test('reads Ed25519, ECDSA and RSA keys, encrypted or not', () {
+      expect(sshKeygen(['-q', '-t', 'ed25519', '-N', '', '-f', 'ed'], 'ed'), [
+        '1:1 Ed25519 signature private key',
+      ]);
+      expect(sshKeygen(['-l', '-f', 'ed.pub'], 'ed.pub'), [
+        '1:1 Ed25519 signature public key',
+      ]);
+      expect(
+        sshKeygen([
+          '-q',
+          '-t',
+          'ecdsa',
+          '-b',
+          '384',
+          '-N',
+          '',
+          '-f',
+          'ec',
+        ], 'ec'),
+        ['1:1 P-384 signature private key'],
+      );
+      expect(
         sshKeygen([
           '-q',
           '-t',
           'rsa',
           '-b',
-          '3072',
+          '2048',
           '-N',
-          '',
+          'not-a-secret',
           '-f',
+          'rsa',
+        ], 'rsa'),
+        ['1:1 RSA-2048 signature private key'],
+      );
+      expect(sshKeygen(['-l', '-f', 'rsa.pub'], 'rsa.pub'), [
+        '1:1 RSA-2048 signature public key',
+      ]);
+    });
+
+    test('reads a certificate and the export of RFC 4716', () {
+      sshKeygen(['-q', '-t', 'ed25519', '-N', '', '-f', 'ca'], 'ca');
+      sshKeygen([
+        '-q',
+        '-t',
+        'rsa',
+        '-b',
+        '3072',
+        '-N',
+        '',
+        '-f',
+        'user',
+      ], 'user');
+      expect(
+        sshKeygen([
+          '-q',
+          '-s',
+          'ca',
+          '-I',
+          'test',
+          '-n',
           'user',
-        ], 'user');
-        expect(
-          sshKeygen([
-            '-q',
-            '-s',
-            'ca',
-            '-I',
-            'test',
-            '-n',
-            'user',
-            'user.pub',
-          ], 'user-cert.pub'),
-          ['1:1 RSA signature certificate key'],
-        );
-        final exported = Process.runSync('ssh-keygen', [
-          '-e',
-          '-f',
           'user.pub',
-        ], workingDirectory: workspace.path);
-        expect(exported.exitCode, 0, reason: '${exported.stderr}');
-        expect(_scan(exported.stdout as String), [
-          '1:1 RSA-3072 signature public key',
-        ]);
-      });
-    },
-    skip: _hasSshKeygen() ? null : 'needs the ssh-keygen command line tool',
-  );
+        ], 'user-cert.pub'),
+        ['1:1 RSA signature certificate key'],
+      );
+      final exported = Process.runSync('ssh-keygen', [
+        '-e',
+        '-f',
+        'user.pub',
+      ], workingDirectory: workspace.path);
+      expect(exported.exitCode, 0, reason: '${exported.stderr}');
+      expect(_scan(exported.stdout as String), [
+        '1:1 RSA-3072 signature public key',
+      ]);
+    });
+  }, skip: _hasSshKeygen() ? null : 'needs the ssh-keygen command line tool');
 }
