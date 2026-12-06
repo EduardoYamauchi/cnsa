@@ -51,6 +51,7 @@ MACHINE = "Apple M2 Max · macOS 27.2.1 · Dart 3.12.0, compiled ahead of time �
 # sets both to its own version.
 RELEASE = "cnsa 0.2.0"
 CURRENT = "cnsa main after 1.0.0"
+EVIDENCE_VERSION = "cnsa 1.2.0"
 METHOD = f"{MACHINE} · {RELEASE}"
 SOURCE = "github.com/EduardoYamauchi/cnsa"
 
@@ -340,19 +341,19 @@ def timing():
 
 TILES = [
     ("1,422", "NIST ACVP cases pass"),
-    ("1,052", "Wycheproof cases pass"),
+    ("1,566", "Wycheproof cases pass"),
     ("99.8%", "line coverage, enforced in CI"),
     ("0", "runtime dependencies"),
 ]
 
 CHECKED = [
     "OpenSSL 3.6 interoperability in both directions, key files included",
-    "Timing measured on 20 secret-dependent operations, on one machine",
+    "Timing measured on 22 secret-dependent operations, on one machine",
     "Decoders fuzzed with 40,000 damaged inputs on every commit",
     "Same bytes on Dart VM, JavaScript, WebAssembly, iOS simulator, Android emulator",
     "No division and no table index on secrets, enforced by tests",
     "Releases published from CI with OIDC and a manual approval",
-    "Public risk register, 16 risks tracked",
+    "Public risk register, 17 risks tracked",
 ]
 
 NOT_YET = [
@@ -403,10 +404,10 @@ def evidence():
             y += 58
     return frame(
         "What is verified, and what is not",
-        "A pure Dart implementation of CNSA 2.0: ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384, SHA-512, LMS verification.",
+        "A pure Dart implementation of CNSA 2.0: ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384, SHA-512, HMAC, HKDF, LMS verification.",
         "\n".join(out),
-        f"{CURRENT} · 2026-12-03 · evidence links in the README · not audited, not FIPS 140-3 validated",
-        version=CURRENT,
+        f"{EVIDENCE_VERSION} · 2026-12-06 · evidence links in the README · not audited, not FIPS 140-3 validated",
+        version=EVIDENCE_VERSION,
     )
 
 
