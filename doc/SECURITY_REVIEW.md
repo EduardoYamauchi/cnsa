@@ -795,7 +795,7 @@ it measured a candidate whose 32-bit word products are built from shifts,
 masks and exclusive-or, with no integer multiplication. The candidate gave
 the same product as the package on 1000 random blocks before each run.
 
-Ten CI runs on 2026-12-06, Dart 3.14.2, ahead-of-time build. Six are
+Twelve CI runs on 2026-12-06, Dart 3.14.2, ahead-of-time build. Eight are
 attempts of one CI run, four are the first run of the daily timing
 workflow.
 The random generator of the tool has a fixed seed, so the fixed block was
@@ -803,9 +803,9 @@ the same in all of them.
 
 | Processor | Runs | 1.1.3, all-zero | 1.1.3, null case | 1.1.3, fixed case | Candidate, all-zero | Candidate, fixed case |
 | --- | --- | --- | --- | --- | --- | --- |
-| AMD EPYC 9V74 | 4 | not flagged, largest \|t\| 1.67 | not flagged, 1.48 | **flagged 4 of 4**, t 27.89 to 34.99, +0.14% to +0.18% | not flagged, 1.62 | not flagged, 1.78 |
+| AMD EPYC 9V74 | 5 | not flagged, largest \|t\| 1.67 | not flagged, 1.48 | **flagged 5 of 5**, t 27.89 to 34.99, +0.14% to +0.18% | not flagged, 1.62 | not flagged, 1.78 |
 | AMD EPYC 7763 | 4 | not flagged, 4.24 | **flagged 1 of 4**, t -4.97 | **flagged 4 of 4**, t -4.85 to -13.81, -0.05% to -0.14% | not flagged, 1.54 | not flagged, 2.51 |
-| Intel Xeon 6975P-C | 2 | not flagged, 2.42 | not flagged, 0.92 | not flagged, 1.28 | not flagged, 2.01 | not flagged, 1.96 |
+| Intel Xeon 6975P-C | 3 | not flagged, 2.42 | not flagged, 0.92 | not flagged, 1.28 | not flagged, 2.16 | not flagged, 1.96 |
 
 On the Apple M2 Max, three local runs flagged none of these cases, for
 either version. The largest \|t\| was 1.54.
@@ -816,7 +816,7 @@ of 1.1.3 depended on the value of the block on that processor. On the
 7763 the evidence is weaker: the null case reached -4.97 once, so noise
 alone can come close to the smallest flags of the fixed case there. The
 sign of the difference was positive on the 9V74 and negative on the 7763.
-The candidate was not flagged in any of the ten runs.
+The candidate was not flagged in any of the twelve runs.
 
 The machine code of the multiplication of 1.1.3, compiled with Dart 3.12
 for x64, has 27 `imul` instructions in `_multiply32` and no jump. The
@@ -857,7 +857,7 @@ need to time AES-GCM on the machine that holds the key, on one of these
 processors, and the difference seen was below a fifth of a percent. The
 severity is our assessment.
 
-What stays open: ten runs on two AMD models are a small sample. The daily
+What stays open: nine runs on two AMD models are a small sample. The daily
 timing workflow keeps measuring both versions, and the summary of each run
 names the processor.
 
