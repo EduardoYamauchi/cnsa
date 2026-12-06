@@ -198,6 +198,18 @@ void main() {
       expect(_describe(scanKeyFile('rsa.key', traditional)), [
         '1 RSA-2048 unspecified private key',
       ]);
+      final pkcs1 = openssl([
+        'rsa',
+        '-in',
+        'rsa.pem',
+        '-RSAPublicKey_out',
+        '-out',
+        'rsa1.pub',
+      ], 'rsa1.pub');
+      expect(utf8.decode(pkcs1), contains('BEGIN RSA PUBLIC KEY'));
+      expect(_describe(scanKeyFile('rsa1.pub', pkcs1)), [
+        '1 RSA-2048 unspecified public key',
+      ]);
       expect(
         _describe(scanKeyFile('rsa.crt', certificate('rsa.pem', 'rsa.crt'))),
         [
@@ -276,6 +288,18 @@ void main() {
       expect(scanKeyFile('encrypted.pem', encrypted), isEmpty);
     });
   }, skip: _hasOpenssl() ? null : 'needs the openssl command line tool');
+
+  group('isKeyFileName', () {
+    test('knows the endings of key files, in any case', () {
+      for (final name in ['a.pem', 'b.CRT', 'c.cer', 'd.der', 'e.key']) {
+        expect(isKeyFileName(name), isTrue, reason: name);
+      }
+      expect(isKeyFileName('id_ed25519.pub'), isTrue);
+      expect(isKeyFileName('key.p8'), isTrue);
+      expect(isKeyFileName('keys.dart'), isFalse);
+      expect(isKeyFileName('pem.txt'), isFalse);
+    });
+  });
 
   group('the inventory', () {
     test('lists key files next to the source and marks the suite', () {

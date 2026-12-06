@@ -67,6 +67,22 @@ void main() {
       });
     });
 
+    test('gives an absolute path as a file URI', () {
+      String uriOf(String path) {
+        final finding = scanSource(path, 'final d = md5;').single;
+        final log = jsonDecode(sarifLog([finding], rules: rules)) as Map;
+        final run = (log['runs'] as List).single as Map;
+        final result = (run['results'] as List).single as Map;
+        final location = (result['locations'] as List).single as Map;
+        final physical = location['physicalLocation'] as Map;
+        return (physical['artifactLocation'] as Map)['uri'] as String;
+      }
+
+      expect(uriOf('/home/me/app/a b.dart'), 'file:///home/me/app/a%20b.dart');
+      expect(uriOf(r'C:\src\a.dart'), 'file:///C:/src/a.dart');
+      expect(uriOf(r'lib\a.dart'), 'lib/a.dart');
+    });
+
     test('has no results for a clean project', () {
       final empty =
           jsonDecode(sarifLog(const [], rules: rules)) as Map<String, Object?>;
