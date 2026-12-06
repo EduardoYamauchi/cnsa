@@ -383,6 +383,22 @@ final List<AuditRule> cnsaAuditRules = List.unmodifiable([
         'part of CNSA 2.0.',
     advice: _useOther,
   ),
+  AuditRule(
+    id: 'jose',
+    severity: AuditSeverity.warning,
+    // The JWA names of RFC 7518 and RFC 8812 for signatures with RSA and
+    // ECDSA, as JWT and JOSE libraries spell them. ECDH-ES is left to the
+    // `ecdh` rule and EdDSA to the `eddsa` rule.
+    pattern:
+        '$_start(?:RS|PS|ES)(?:256|384|512)(?![A-Za-z0-9])|'
+        '${_start}ES256K(?![A-Za-z0-9])',
+    caseSensitive: true,
+    gate: '[rpe]s(?:256|384|512)',
+    problem:
+        'This JOSE algorithm signs with RSA or ECDSA, which are not '
+        'quantum-resistant and not part of CNSA 2.0.',
+    advice: _useSignature,
+  ),
 ]);
 
 /// The rules applied to the package names in the `dependencies` of a

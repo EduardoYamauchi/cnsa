@@ -395,8 +395,9 @@ cnsa_audit lib
 | `[paths]` | Files or directories to check. Default: the current directory |
 | `--format=json` | Machine-readable output. Its first field, `schemaVersion`, changes when a field is removed or changes meaning |
 | `--fail-on=error` | Only broken algorithms fail the run. Also `note`, `warning` (default) and `never` |
-| `--inventory` | Add the list of public-key algorithms in use, see [below](#inventory-for-a-post-quantum-migration). In JSON it is the field `inventory` |
+| `--inventory` | Add the list of public-key algorithms in use, see [below](#inventory-for-a-post-quantum-migration). It also reads certificates and key files. In JSON it is the field `inventory` |
 | `--format=cyclonedx` | Print that list alone, as a [CycloneDX bill of materials](#cyclonedx-bill-of-materials) |
+| `--format=sarif` | Print the findings as a [SARIF 2.1.0 log](#sarif-for-code-scanning), for code scanning |
 | `--list-rules` | Print every rule |
 
 Broken algorithms (MD5, SHA-1, DES, RC4) are errors. Everything else outside
@@ -483,6 +484,14 @@ Six rules tell the classical algorithms apart. All six are warnings.
 | `rsa-short-key` | An RSA key size below 3072 bits | `RSA-2048`, `RSAKeyGeneratorParameters(e, 2048, 64)` |
 | `pairing` | Pairing-based cryptography | `BLS12-381`, `bn254`, `BlsSignature` |
 
+Since 1.2.0 the `jose` rule, a warning too, reads the names that JWT and
+JOSE libraries give to signatures with RSA and ECDSA: `RS256` to `RS512`,
+`PS256` to `PS512`, `ES256`, `ES384`, `ES512` and `ES256K` (RFC 7518 and
+RFC 8812). The inventory lists them as signatures, with the curve where the
+name gives one: `ES512` is P-521. `ECDH-ES` is left to the `ecdh` rule and
+`EdDSA` to the `eddsa` rule, so each place is reported once. `HS384` and
+the other HMAC names are not reported.
+
 The rules of 1.0.0 are unchanged, and a new rule can report the same text
 as an older, more general one. `secp256r1` is an `elliptic-curve` finding,
 because no elliptic curve is quantum-resistant, and an `other-curve`
@@ -496,20 +505,52 @@ bits or more ([RFC 9151](https://www.rfc-editor.org/rfc/rfc9151), section 4).
 
 What the inventory does not see, on top of the limits above:
 
-- Certificates and key files. It reads Dart source and `pubspec.yaml`, not
-  PEM or DER, so the algorithm and the size of a certificate are not
-  recorded.
+- Certificates and key files in formats other than the ones listed in
+  [Certificates and key files](#certificates-and-key-files), and those
+  that a file name does not mark with one of its endings.
 - An RSA key size, unless the number is joined to the name (`RSA-2048`) or
   stands on the same line as the name and a word such as `generate`, `bits`,
   `size` or `modulus`. A call spread over several lines is reported as RSA
   without a size. A number on such a line can also be something else.
 - DSA written as `Dsa` or `dsa`. Code that implements ML-DSA uses those
   spellings, so only `DSA` and the names of its object identifiers count.
-- JOSE names such as `ES256` and `RS256`.
 - Lines silenced with an ignore comment. Search the project for
   `cnsa-audit: ignore` when you record the inventory.
 - LMS when the source only says `Lms` or `LMS`, which usually means
   something else in an application.
+
+#### Certificates and key files
+
+With `--inventory` the audit also reads certificates and key files: the
+files ending in `.pem`, `.crt`, `.cer`, `.der`, `.key`, `.pub` and `.p8`.
+It records the algorithm of each key, with the RSA key size and the curve
+read from the key itself, and the algorithm the issuer of a certificate
+signed it with.
+
+```text
+Use not visible in the name
+  RSA-2048  2 places  outside CNSA 2.0
+    certs/server.crt:1:1  certificate key
+    certs/server.key:1:1  private key
+```
+
+The match says what was read: `certificate key`, `certificate signature`,
+`public key` or `private key`. A PEM file with several blocks, such as a
+bundle of certificates, gives one place per block, at the line of its
+`BEGIN` line. A file without PEM blocks is read as DER.
+
+Key files are part of the inventory only. They are not findings, have no
+rule, and do not change the exit code, so the audit without `--inventory`
+reports what it reported before. The file contents never appear in the
+report.
+
+What it reads: X.509 certificates, SubjectPublicKeyInfo public keys,
+PKCS #8 private keys, and the older `RSA PRIVATE KEY`, `RSA PUBLIC KEY` and
+`EC PRIVATE KEY` formats. What it skips: encrypted private keys, whose
+algorithm is not visible, OpenSSH keys, PKCS #12 files, and keys of
+algorithms it does not know. The key size of the issuer of a certificate
+is not in the certificate, so its signature is listed as `RSA` or `ECDSA`
+without one.
 
 ### CycloneDX bill of materials
 
@@ -547,6 +588,23 @@ Limits of this output:
   components against `bom-1.6.schema.json` with a validator of our own,
   which covers the parts of JSON Schema that the sample exercises.
 
+### SARIF for code scanning
+
+`--format=sarif` prints the findings as a
+[SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html)
+log, the format that code scanning services read. Each finding is a result
+with the rule, its severity as the level, and the line and columns of the
+match. The log lists every rule of the audit. The exit code is the same as
+with the other formats.
+
+```sh
+dart run cnsa:audit --format=sarif lib pubspec.yaml > cnsa-audit.sarif
+```
+
+On GitHub the file can go to code scanning with the `upload-sarif` action
+of `github/codeql-action`. The findings then show on the pull request. The
+inventory is not part of the log.
+
 ### Where the inventory rules come from
 
 The six rules follow the inventory step of the NSA advisory "Immediate
@@ -562,7 +620,7 @@ makes of them:
 
 | Rule | Quoted from the advisory | Decided by this package |
 | --- | --- | --- |
-| `--inventory` | "Record which algorithms each system uses for key establishment, signatures, and certificates" | The inventory covers key establishment and signatures. It does not read certificates |
+| `--inventory` | "Record which algorithms each system uses for key establishment, signatures, and certificates" | The inventory covers key establishment and signatures, and from 1.2.0 the keys of certificates and key files in the formats [listed above](#certificates-and-key-files) |
 | `dsa` | "DSA" | Which spellings count |
 | `other-curve` | "elliptic curves other than P-384 or P-521 for ECDH or ECDSA" | The quotation names no curve. The rule reports every named curve other than those two, Curve25519 and Curve448 included |
 | `eddsa` | "EdDSA" | Ed25519 and Ed448 are reported as EdDSA |

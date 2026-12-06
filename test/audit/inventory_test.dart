@@ -247,6 +247,22 @@ final f = DiffieHellman(group);
       );
     });
 
+    test('names the curve and the use of a JOSE algorithm', () {
+      expect(
+        _summary(
+          "const a = 'RS256'; const b = 'PS512'; const c = 'ES256'; "
+          "const d = 'ES384'; const e = 'ES512'; const f = 'ES256K';",
+        ),
+        [
+          'signature P-256 x1 [jose]',
+          'signature P-384 x1 [jose]',
+          'signature P-521 x1 [jose]',
+          'signature RSA x2 [jose]',
+          'signature secp256k1 x1 [jose]',
+        ],
+      );
+    });
+
     test('lists the post-quantum algorithms outside the suite', () {
       expect(
         _summary(

@@ -11,6 +11,9 @@ enum AuditFormat {
   /// The inventory as a CycloneDX bill of materials, for the tools that
   /// read that format.
   cyclonedx,
+
+  /// The findings as a SARIF 2.1.0 log, for code scanning services.
+  sarif,
 }
 
 /// What the user asked the audit command to do.
@@ -51,6 +54,8 @@ final class AuditOptions {
           format = AuditFormat.json;
         case '--format=cyclonedx':
           format = AuditFormat.cyclonedx;
+        case '--format=sarif':
+          format = AuditFormat.sarif;
         case '--fail-on=note':
           failOn = AuditSeverity.note;
         case '--fail-on=warning':
@@ -104,21 +109,26 @@ cryptography packages in the dependencies of pubspec.yaml.
 Usage: dart run cnsa:audit [options] [paths]
 
 Paths are files or directories. The default is the current directory. In a
-directory the audit reads every .dart file and every pubspec.yaml.
+directory the audit reads every .dart file and every pubspec.yaml, and with
+--inventory or --format=cyclonedx the certificates and key files too.
 
 Options:
-  --format=text|json|cyclonedx  Output format. Default: text. cyclonedx
+  --format=text|json|cyclonedx|sarif
+                                Output format. Default: text. cyclonedx
                                 prints the inventory, and only the
                                 inventory, as a CycloneDX 1.6 bill of
-                                materials.
+                                materials. sarif prints the findings as a
+                                SARIF 2.1.0 log for code scanning.
   --fail-on=note|warning|error|never
                                 Lowest severity that gives exit code 1.
                                 Default: warning.
   --inventory                   Add the inventory of public-key algorithms:
                                 which ones the files name for key
                                 establishment and for signatures, how
-                                often and where. In JSON it is the field
-                                "inventory".
+                                often and where. It also reads the keys of
+                                certificates and key files (.pem, .crt,
+                                .cer, .der, .key, .pub, .p8). In JSON it is
+                                the field "inventory".
   --list-rules                  Print the rules and exit.
   -h, --help                    Print this text and exit.
 
@@ -137,9 +147,10 @@ never changes the exit code. A finding is a place to review, not proof of a
 problem, and a clean report does not prove that a project is compliant.
 
 The inventory also lists the CNSA 2.0 algorithms it sees, which are not
-findings. It leaves out what an ignore comment silences. It records names,
-so it misses certificates, keys in files and whatever the source does not
-name.''';
+findings. It leaves out what an ignore comment silences. Keys of
+certificates and key files are in the inventory only: they are not
+findings and do not change the exit code. Encrypted private keys, OpenSSH
+keys and PKCS #12 files are not read.''';
 
   /// The text printed for `--list-rules`.
   static String describeRules() {

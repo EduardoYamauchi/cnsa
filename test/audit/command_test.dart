@@ -7,6 +7,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cnsa/cnsa.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -51,6 +52,29 @@ void main() {
         result.stdout,
         contains('No algorithms outside CNSA 2.0 found in 1 file.'),
       );
+    });
+
+    test('reads key files for the inventory and only for it', () {
+      write('lib/session.dart', 'final pair = MlKem1024.generateKeyPair();\n');
+      write(
+        'keys/kem.pem',
+        MlKem1024KeyCodec.publicKeyToPem(
+          MlKem1024.generateKeyPair().encapsulationKey,
+        ),
+      );
+
+      final plain = audit([project.path]);
+      expect(plain.exitCode, 0);
+      expect(plain.stdout, contains('in 1 file.'));
+
+      final result = audit(['--inventory', project.path]);
+      expect(result.exitCode, 0);
+      expect(
+        result.stdout,
+        contains('ML-KEM-1024  2 places  part of CNSA 2.0'),
+      );
+      expect(result.stdout, contains('keys/kem.pem:1:1  public key'));
+      expect(result.stdout, isNot(contains('BEGIN')));
     });
 
     test('skips hidden directories, build output and other file types', () {
@@ -223,6 +247,18 @@ void main() {
         audit(['--format=cyclonedx', '--fail-on=never', project.path]).exitCode,
         0,
       );
+    });
+
+    test('prints the findings as a SARIF log', () {
+      write('lib/token.dart', "const alg = 'ES256';\n");
+
+      final result = audit(['--format=sarif', project.path]);
+      expect(result.exitCode, 1);
+      final log = jsonDecode(result.stdout as String) as Map<String, Object?>;
+      expect(log['version'], '2.1.0');
+      final run = (log['runs']! as List).single as Map<String, Object?>;
+      final results = run['results']! as List;
+      expect([for (final r in results) (r as Map)['ruleId']], ['jose']);
     });
 
     test('prints help and the rule list', () {

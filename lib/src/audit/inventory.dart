@@ -80,9 +80,12 @@ final class InventoryEntry {
   int get count => locations.length;
 }
 
+/// The kind of the sightings that come from certificates and key files.
+const String keyFileKind = 'key-file';
+
 /// A name in the source that the inventory records and that is not a
-/// finding: an algorithm of CNSA 2.0, or a key size that tells one use of
-/// RSA or Diffie-Hellman from another.
+/// finding: an algorithm of CNSA 2.0, a key size that tells one use of RSA
+/// or Diffie-Hellman from another, or the key of a certificate or key file.
 final class InventorySighting {
   /// Creates a sighting.
   const InventorySighting({
@@ -91,6 +94,9 @@ final class InventorySighting {
     required this.line,
     required this.column,
     required this.match,
+    this.algorithm,
+    this.use,
+    this.inCnsa2 = false,
   });
 
   /// Which of the inventory patterns matched.
@@ -107,6 +113,16 @@ final class InventorySighting {
 
   /// The text that matched.
   final String match;
+
+  /// The algorithm, for a sighting that already knows it, as one from a
+  /// key file does. `null` when the inventory derives it from [match].
+  final String? algorithm;
+
+  /// What [algorithm] is used for. Set together with [algorithm].
+  final CryptoUse? use;
+
+  /// Whether [algorithm] is part of CNSA 2.0.
+  final bool inCnsa2;
 }
 
 const String _start = r'(?<![A-Za-z0-9])';
@@ -323,6 +339,19 @@ String _groupBits(String match) {
   return ('Pairing-based cryptography', CryptoUse.unspecified);
 }
 
+/// The algorithm and curve of the JOSE signature algorithm [match]
+/// (RFC 7518, section 3.1, and RFC 8812 for ES256K).
+(String, CryptoUse) _jose(String match) => (
+  switch (match) {
+    'ES256' => 'P-256',
+    'ES384' => 'P-384',
+    'ES512' => 'P-521',
+    'ES256K' => 'secp256k1',
+    _ => 'RSA',
+  },
+  CryptoUse.signature,
+);
+
 /// The algorithms that a finding of the rule or a sighting of the kind
 /// [kind] stands for, given the text [match] it matched. Empty when the
 /// rule is not about public-key cryptography.
@@ -351,6 +380,7 @@ List<(String, CryptoUse)> _classify(String kind, String match) {
     ],
     'dsa' => const [('DSA', CryptoUse.signature)],
     'pairing' => [_pairing(match)],
+    'jose' => [_jose(match)],
     'ml-kem-level' => [('ML-KEM-$number', CryptoUse.keyEstablishment)],
     'ml-dsa-level' => [('ML-DSA-$number', CryptoUse.signature)],
     'pre-standard-pqc' => [
@@ -388,6 +418,8 @@ final class _Signal {
     required this.column,
     required this.match,
     this.rule,
+    this.known,
+    this.inCnsa2 = false,
   });
 
   final String kind;
@@ -398,6 +430,12 @@ final class _Signal {
 
   /// The rule behind a finding, or `null` for a sighting.
   final String? rule;
+
+  /// The algorithm of a sighting that already knows it.
+  final (String, CryptoUse)? known;
+
+  /// Whether [known] is part of CNSA 2.0.
+  final bool inCnsa2;
 
   /// The rules of the general findings that this signal speaks for.
   final Set<String> absorbed = {};
@@ -443,6 +481,11 @@ List<InventoryEntry> buildInventory(
         line: sighting.line,
         column: sighting.column,
         match: sighting.match,
+        known: switch ((sighting.algorithm, sighting.use)) {
+          (final String algorithm, final CryptoUse use) => (algorithm, use),
+          _ => null,
+        },
+        inCnsa2: sighting.inCnsa2,
       ),
     );
   }
@@ -469,7 +512,11 @@ List<InventoryEntry> buildInventory(
       }
     }
     for (final signal in kept) {
-      for (final key in _classify(signal.kind, signal.match)) {
+      final keys = switch (signal.known) {
+        final known? => [known],
+        null => _classify(signal.kind, signal.match),
+      };
+      for (final key in keys) {
         (locations[key] ??= []).add(
           InventoryLocation(
             path: signal.path,
@@ -479,7 +526,9 @@ List<InventoryEntry> buildInventory(
           ),
         );
         (rules[key] ??= {}).addAll([?signal.rule, ...signal.absorbed]);
-        if (_suiteKinds.contains(signal.kind)) inSuite.add(key);
+        if (_suiteKinds.contains(signal.kind) || signal.inCnsa2) {
+          inSuite.add(key);
+        }
       }
     }
   }

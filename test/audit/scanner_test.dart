@@ -236,6 +236,32 @@ void main() {
     });
   });
 
+  group('the jose rule', () {
+    const samples = <String, List<String>>{
+      "final jwt = JWT(payload).sign(key, algorithm: 'RS256');": ['jose'],
+      "const alg = 'PS384';": ['jose'],
+      "const header = {'alg': 'ES256', 'typ': 'JWT'};": ['jose'],
+      'final a = JWTAlgorithm.ES512;': ['jose'],
+      "const alg = 'ES256K';": ['jose'],
+      // Left to the older rules, so a place is reported once.
+      "const alg = 'ECDH-ES+A256KW';": ['ecdh'],
+      "const alg = 'EdDSA';": ['eddsa'],
+      // Look-alikes, and the HMAC names, which need no public key
+      "const alg = 'HS384';": [],
+      'final address = rs2560; final vers = ES2560;': [],
+      "const part = 'ARS256'; final ps = cps256;": [],
+    };
+
+    for (final MapEntry(key: source, value: expected) in samples.entries) {
+      test(source, () => expect(_ruleIds(source), expected));
+    }
+
+    test('is a warning', () {
+      final rule = cnsaAuditRules.singleWhere((rule) => rule.id == 'jose');
+      expect(rule.severity, AuditSeverity.warning);
+    });
+  });
+
   group('the new rules leave look-alikes alone', () {
     const samples = <String, List<String>>{
       // DSA inside the names of other algorithms

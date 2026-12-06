@@ -156,6 +156,7 @@ audit command, dart run cnsa:audit
   cyclonedx specVersion 1.6
   format cyclonedx
   format json
+  format sarif
   format text
   inventory use key-establishment
   inventory use signature
@@ -178,6 +179,7 @@ audit command, dart run cnsa:audit
   rule ecdsa warning
   rule eddsa warning
   rule elliptic-curve warning
+  rule jose warning
   rule md5 error
   rule ml-dsa-level warning
   rule ml-kem-level warning

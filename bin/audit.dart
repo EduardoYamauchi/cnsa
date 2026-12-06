@@ -7,9 +7,12 @@ import 'dart:math';
 
 import 'package:cnsa/src/audit/cbom.dart';
 import 'package:cnsa/src/audit/inventory.dart';
+import 'package:cnsa/src/audit/key_files.dart';
 import 'package:cnsa/src/audit/options.dart';
 import 'package:cnsa/src/audit/pubspec.dart';
 import 'package:cnsa/src/audit/report.dart';
+import 'package:cnsa/src/audit/rules.dart';
+import 'package:cnsa/src/audit/sarif.dart';
 import 'package:cnsa/src/audit/scanner.dart';
 
 /// Directories that never hold source worth auditing.
@@ -37,6 +40,8 @@ void main(List<String> arguments) {
     return;
   }
 
+  final wantsInventory =
+      options.inventory || options.format == AuditFormat.cyclonedx;
   final files = <File>[];
   for (final path in options.paths) {
     final type = FileSystemEntity.typeSync(path);
@@ -46,18 +51,26 @@ void main(List<String> arguments) {
       return;
     }
     if (type == FileSystemEntityType.directory) {
-      _collectFiles(Directory(path), files);
+      _collectFiles(Directory(path), files, keyFiles: wantsInventory);
     } else {
       files.add(File(path));
     }
   }
   files.sort((a, b) => a.path.compareTo(b.path));
 
-  final wantsInventory =
-      options.inventory || options.format == AuditFormat.cyclonedx;
   final findings = <AuditFinding>[];
   final sightings = <InventorySighting>[];
   for (final file in files) {
+    if (wantsInventory && isKeyFileName(_name(file))) {
+      try {
+        sightings.addAll(
+          scanKeyFile(_displayPath(file.path), file.readAsBytesSync()),
+        );
+      } on FileSystemException {
+        // Not readable. There is nothing to record from it.
+      }
+      continue;
+    }
     final String content;
     try {
       content = file.readAsStringSync();
@@ -92,20 +105,31 @@ void main(List<String> arguments) {
       serialNumber: _randomUuid(),
       timestamp: DateTime.now(),
     ),
+    AuditFormat.sarif => sarifLog(
+      findings,
+      rules: [...cnsaAuditRules, ...cnsaDependencyRules],
+    ),
   });
   if (report.failsAt(options.failOn)) exitCode = 1;
 }
 
 /// Adds every `.dart` file and every `pubspec.yaml` under [directory] to
-/// [files], skipping hidden directories and build output.
-void _collectFiles(Directory directory, List<File> files) {
+/// [files], skipping hidden directories and build output. With [keyFiles]
+/// it adds the certificates and key files too.
+void _collectFiles(
+  Directory directory,
+  List<File> files, {
+  required bool keyFiles,
+}) {
   for (final entity in directory.listSync(followLinks: false)) {
     final name = _name(entity);
     if (entity is Directory) {
       if (name.startsWith('.') || _skippedDirectories.contains(name)) continue;
-      _collectFiles(entity, files);
+      _collectFiles(entity, files, keyFiles: keyFiles);
     } else if (entity is File &&
-        (name.endsWith('.dart') || name == pubspecFileName)) {
+        (name.endsWith('.dart') ||
+            name == pubspecFileName ||
+            (keyFiles && isKeyFileName(name)))) {
       files.add(entity);
     }
   }

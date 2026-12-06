@@ -11,6 +11,19 @@ Features:
   ML-KEM-1024 shared secret into AES-256-GCM keys.
 - `CnsaSelfTest.run()` has a tenth check, for HMAC-SHA-384 and
   HKDF-SHA-384.
+- `cnsa:audit --inventory` reads certificates and key files (`.pem`,
+  `.crt`, `.cer`, `.der`, `.key`, `.pub`, `.p8`): X.509 certificates,
+  SubjectPublicKeyInfo, PKCS #8 and the older RSA and EC formats. It
+  records the algorithm of each key, with the RSA key size and the curve,
+  and the algorithm a certificate was signed with. Key files are in the
+  inventory only, so the audit without `--inventory` and its exit codes are
+  unchanged.
+- `cnsa:audit --format=sarif` prints the findings as a SARIF 2.1.0 log, for
+  code scanning services.
+- A new audit rule, `jose`, reports the JOSE names of signatures with RSA
+  and ECDSA (`RS256`, `PS384`, `ES256`, `ES256K` and the others). It is a
+  warning, so a project that uses those names gets more warnings than with
+  1.1. The inventory lists them with their curve.
 
 Tests:
 
