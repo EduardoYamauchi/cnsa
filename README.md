@@ -938,8 +938,8 @@ one second. Lower is better.
 | ML-DSA-87 sign | 3.71 ms | 2.64 to 7.22 ms |
 | ML-DSA-87 verify | 2.32 ms | 2.22 to 2.38 ms |
 | LMS verify, SHA-256/192, H5, W8 | 2.38 ms | 2.26 to 2.41 ms |
-| AES-256-GCM seal, 1 MiB | 46.5 ms | 46.4 to 46.6 ms |
-| AES-256-GCM open, 1 MiB | 47.3 ms | 46.6 to 48.3 ms |
+| AES-256-GCM seal, 1 MiB | 45.8 ms | 45.7 to 45.8 ms |
+| AES-256-GCM open, 1 MiB | 45.9 ms | 45.7 to 48.3 ms |
 | SHA-384, 1 MiB | 12.4 ms | 12.4 to 12.5 ms |
 | SHA-512, 1 MiB | 12.4 ms | 12.1 to 12.5 ms |
 | ML-KEM-1024 private key from PEM | 0.51 ms | 0.50 to 0.52 ms |
@@ -948,9 +948,8 @@ ML-DSA signing has a wide spread because the algorithm retries until a
 candidate signature is safe to publish.
 
 The AES-256-GCM rows were measured again on 2026-12-06 for 1.3.0, with
-Dart 3.12 on the same machine. Three runs gave medians of 46.5 to 46.8 ms
-for sealing. GHASH became slower in 1.2.0 to fix risk R-17, 56.0 ms, and
-1.3.0 won back part of it. The code of 1.1.3 took 39.0 ms for both,
+Dart 3.12 on the same machine. GHASH became slower in 1.2.0 to fix risk
+R-17, 56.0 ms, and 1.3.0 won back part of it. The code of 1.1.3 took 39.0 ms for both,
 measured the same day. The chart above shows the numbers of 1.0.0.
 
 For scale, here are the classical algorithms that CNSA 2.0 replaces, in pure
@@ -992,8 +991,8 @@ algorithm number they implement, and names follow the FIPS documents.
   reciprocal of q in double precision and corrects the result with integers.
 - No table is indexed by a secret. AES is bit-sliced: the state is eight
   words, one per bit position, and the S-box is a fixed circuit of AND and
-  XOR. GHASH selects shifted copies of the subkey, made once per key, with
-  masks and XOR. Up to 1.1.3
+  XOR. GHASH turns the bits of the subkey into masks once per key and
+  selects the shifted block with them. Up to 1.1.3
   it used integer multiplications, which took a time that depended on the
   data on some AMD processors
   ([R-17](doc/SECURITY_REVIEW.md#r-17-ghash-multiplication-took-a-time-that-depended-on-the-block-on-amd-epyc-processors)).
