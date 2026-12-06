@@ -577,6 +577,37 @@ visible, PKCS #12 files, and keys of algorithms it does not know. The key
 size of the issuer of a certificate is not in the certificate, so its
 signature is listed as `RSA` or `ECDSA` without one.
 
+#### OpenSSH configuration files
+
+With `--inventory` the audit also reads `sshd_config`, `ssh_config` and the
+`.conf` files of `sshd_config.d` and `ssh_config.d`. It records each
+algorithm these lists name, at the column of the name:
+
+- `KexAlgorithms`, as key establishment;
+- `HostKeyAlgorithms`, `PubkeyAcceptedAlgorithms`,
+  `HostbasedAcceptedAlgorithms` and `CASignatureAlgorithms`, with their
+  older names, as signatures.
+
+```text
+Key establishment
+  ML-KEM-1024  1 place  part of CNSA 2.0
+    etc/ssh/sshd_config:1:15  mlkem1024nistp384-sha384
+  P-384  1 place  outside CNSA 2.0
+    etc/ssh/sshd_config:1:15  mlkem1024nistp384-sha384
+```
+
+A hybrid key exchange of [RFC 10042](https://www.rfc-editor.org/rfc/rfc10042),
+such as `mlkem1024nistp384-sha384`, gives one place for each of its two
+algorithms, and so does `sntrup761x25519-sha512`. A list that starts with
+`-` removes names from the defaults and is not recorded. Names with a
+wildcard and names the audit does not know are skipped. As with key files,
+these places are part of the inventory only and never change the exit code.
+
+The audit does not know the defaults of OpenSSH, which apply when a file
+lists nothing and change from one version to the next. `sshd -T` and
+`ssh -G host` print the lists a server or a client really uses; save that
+output as `sshd_config` or `ssh_config` and the audit reads it too.
+
 ### CycloneDX bill of materials
 
 `--format=cyclonedx` prints the inventory as a

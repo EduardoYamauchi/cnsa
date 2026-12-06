@@ -793,7 +793,10 @@ files. It does not see:
 - what a server or a library negotiates at run time, which is where most
   of the systems in that list choose their algorithms;
 - encrypted PKCS #8 private keys, PKCS #12 files, and key files whose
-  name is not one the audit reads. OpenSSH keys are read since 1.3.0;
+  name is not one the audit reads. OpenSSH keys are read since 1.3.0,
+  and the algorithm lists of OpenSSH configuration files after 1.3.0, but
+  not the defaults that apply when a file lists nothing, nor the
+  configuration of TLS servers or IPsec;
 - native code, platform channels and the packages that dependencies bring
   in;
 - an RSA key size in the source that is not on the line that names RSA;

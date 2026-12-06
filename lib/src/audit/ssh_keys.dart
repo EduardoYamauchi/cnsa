@@ -145,7 +145,7 @@ SshKey? _oneLineKey(String content, int line) {
   final tokens = _token.allMatches(content).toList();
   for (var i = 0; i + 1 < tokens.length; i++) {
     final type = tokens[i][0]!;
-    if (_algorithmOf(type) == null) continue;
+    if (sshKeyAlgorithm(type) == null) continue;
     final described = _tryDescribe(() => base64.decode(tokens[i + 1][0]!));
     if (described == null || described.$3 != type) continue;
     return _key(line, tokens[i].start + 1, described);
@@ -202,7 +202,7 @@ SshKey _key(int line, int column, (String, bool, String) described) {
   final reader = _WireReader(blob);
   final type = latin1.decode(reader.string());
   final certificate = type.endsWith(_certificateSuffix);
-  final algorithm = _algorithmOf(type);
+  final algorithm = sshKeyAlgorithm(type);
   if (algorithm == null) return null;
   if (algorithm == 'RSA' && !certificate) {
     reader.string(); // e
@@ -214,7 +214,7 @@ SshKey _key(int line, int column, (String, bool, String) described) {
 }
 
 /// The algorithm the OpenSSH key type [type] names, or `null`.
-String? _algorithmOf(String type) {
+String? sshKeyAlgorithm(String type) {
   if (!type.endsWith(_certificateSuffix)) return _keyTypes[type];
   final base = type.substring(0, type.length - _certificateSuffix.length);
   return _keyTypes[base] ?? _keyTypes['$base@openssh.com'];

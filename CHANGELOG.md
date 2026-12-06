@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Features:
+
+- `cnsa:audit --inventory` reads the algorithm lists of OpenSSH
+  configuration files: `sshd_config`, `ssh_config` and the `.conf` files of
+  their `.d` directories. Key exchanges, the hybrids of RFC 10042 among
+  them, are recorded as key establishment, and host key, user key and
+  certificate algorithms as signatures, each at the column of its name.
+
+Compatibility:
+
 - The minimum Dart SDK is now 3.10.0, and CI tests 3.10.0 next to the
   current stable SDK. Projects on Dart 3.9 keep resolving to 1.3.0.
 

@@ -94,6 +94,37 @@ void main() {
       expect(result.stdout, contains('deploy/authorized_keys:1:8  public key'));
     });
 
+    test('reads the algorithms of OpenSSH configuration files', () {
+      write(
+        'etc/ssh/sshd_config',
+        'KexAlgorithms mlkem1024nistp384-sha384,curve25519-sha256\n'
+            'HostKeyAlgorithms ssh-ed25519\n',
+      );
+      write(
+        'etc/ssh/sshd_config.d/10-legacy.conf',
+        'KexAlgorithms +ecdh-sha2-nistp256\n',
+      );
+
+      final plain = audit([project.path]);
+      expect(plain.exitCode, 0);
+      expect(plain.stdout, contains('in 0 files.'));
+
+      final result = audit(['--inventory', project.path]);
+      expect(result.exitCode, 0);
+      expect(
+        result.stdout,
+        contains('  ML-KEM-1024  1 place  part of CNSA 2.0\n'),
+      );
+      expect(result.stdout, contains('  P-384  1 place  outside CNSA 2.0\n'));
+      expect(
+        result.stdout,
+        contains(
+          'etc/ssh/sshd_config.d/10-legacy.conf:1:16  ecdh-sha2-nistp256',
+        ),
+      );
+      expect(result.stdout, contains('etc/ssh/sshd_config:2:19  ssh-ed25519'));
+    });
+
     test('skips hidden directories, build output and other file types', () {
       write('.dart_tool/cache.dart', 'final d = md5;\n');
       write('build/out.dart', 'final d = md5;\n');
