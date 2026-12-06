@@ -99,11 +99,20 @@ jobs:
           fi
       # Risk R-15 of doc/SECURITY_REVIEW.md: measures Base64 decoding of
       # the package next to the decoder of version 1.0.0, and Base64
-      # encoding next to the encoder of version 1.1.0, on this processor.
-      # The older decoder is expected to be flagged on some processor
-      # models. This step always exits with 0 and is there to be read.
+      # encoding next to the encoder of version 1.1.1, on this processor.
+      # The older copies are expected to be flagged on some processor
+      # models and do not count. A flagged case of the package becomes a
+      # warning, as above. Both steps write their table to the summary of
+      # the run.
       - name: Compare the Base64 codec with earlier versions
-        run: ./timing_check --diagnose-pem
+        run: |
+          status=0
+          ./timing_check --diagnose-pem || status=$?
+          if [ "$status" -eq 1 ]; then
+            echo "::warning title=Base64 codec diagnosis::The Base64 codec of the package was flagged on this shared runner. See risk R-15 and the summary of the run."
+          elif [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
 
   test:
     name: Test (Dart ${{ matrix.sdk }})

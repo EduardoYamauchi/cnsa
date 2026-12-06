@@ -34,8 +34,13 @@
 // which is expected to be flagged on some x64 processors. For encoding:
 // PEM encoding of a private key, a null case, Base64 encoding of the
 // package and the Base64 encoder of version 1.1.1, which selected with masks
-// and is expected to be flagged on some AMD processors. That mode always
-// exits with 0.
+// and is expected to be flagged on some AMD processors. The two copies of
+// earlier code are printed for information. The exit code is 1 if a case of
+// the package or a null case is flagged.
+//
+// When the environment variable GITHUB_STEP_SUMMARY names a file, as it does
+// in GitHub Actions, both modes also append a table of their results and the
+// processor model to it, so a flagged case shows on the page of the run.
 
 import 'dart:io';
 import 'dart:math';
@@ -102,9 +107,10 @@ final class TimingCase {
 
   /// Set for a case that is expected to vary for a reason that is not a
   /// leak of this implementation, and says the reason in a few words: the
-  /// classes differ in public data, or the standard specifies a loop whose
-  /// length depends on the input. The result is printed for information and
-  /// does not affect the exit code.
+  /// classes differ in public data, the standard specifies a loop whose
+  /// length depends on the input, or the case times a copy of earlier code
+  /// for comparison. The result is printed for information and does not
+  /// affect the exit code.
   final String? information;
 }
 
@@ -940,12 +946,14 @@ List<TimingCase> buildPemDiagnosis() {
     String classB,
     List<List<int>> poolA,
     List<List<int>> poolB,
-    int Function(String) operation,
-  ) => TimingCase(
+    int Function(String) operation, {
+    String? information,
+  }) => TimingCase(
     name,
     classA: classA,
     classB: classB,
     samples: 20000,
+    information: information,
     prepare: (inputClass) {
       final index = random.nextInt(poolSize);
       text = String.fromCharCodes(
@@ -974,12 +982,14 @@ List<TimingCase> buildPemDiagnosis() {
     String classB,
     List<Uint8List> poolA,
     List<Uint8List> poolB,
-    int Function(Uint8List) operation,
-  ) => TimingCase(
+    int Function(Uint8List) operation, {
+    String? information,
+  }) => TimingCase(
     name,
     classA: classA,
     classB: classB,
     samples: 20000,
+    information: information,
     prepare: (inputClass) {
       final index = random.nextInt(poolSize);
       key = inputClass == 0 ? poolA[index] : poolB[index];
@@ -1002,14 +1012,21 @@ List<TimingCase> buildPemDiagnosis() {
   final zeroBodies = bodiesOf(zeroA);
   final randomBodies = bodiesOf(randomA);
 
-  TimingCase onBody(String name, int Function(String) operation) => rebuilt(
+  TimingCase onBody(
+    String name,
+    int Function(String) operation, {
+    String? information,
+  }) => rebuilt(
     name,
     'all-zero key',
     'random keys',
     zeroBodies,
     randomBodies,
     operation,
+    information: information,
   );
+
+  const earlierCode = 'earlier code, kept to compare';
 
   return [
     rebuilt(
@@ -1032,6 +1049,7 @@ List<TimingCase> buildPemDiagnosis() {
     onBody(
       'Base64 decoding as in version 1.0.0, with multiplications',
       (body) => base64DecodeMultiplied(body)[1],
+      information: earlierCode,
     ),
     encoded(
       'PEM encoding',
@@ -1064,6 +1082,7 @@ List<TimingCase> buildPemDiagnosis() {
       zeroKeys,
       randomKeysA,
       (key) => base64EncodeMasked(key).codeUnitAt(40),
+      information: earlierCode,
     ),
   ];
 }
@@ -1176,6 +1195,7 @@ void main(List<String> arguments) {
     ..writeln();
 
   var failed = false;
+  final rows = <String>[];
   for (final timingCase in diagnosis ? buildPemDiagnosis() : buildCases()) {
     final result = measure(timingCase);
     final flagged = result.t.abs() >= threshold;
@@ -1200,6 +1220,15 @@ void main(List<String> arguments) {
         '  t = ${result.t.toStringAsFixed(2).padLeft(7)}   '
         'difference = ${difference.toStringAsFixed(3)}%   $verdict',
       );
+    final counts = information == null && flagged != timingCase.isControl;
+    final cells = [
+      timingCase.name,
+      '${timingCase.classA} against ${timingCase.classB}',
+      result.t.toStringAsFixed(2),
+      '${difference.toStringAsFixed(3)}%',
+      verdict,
+    ].map((cell) => counts ? '**$cell**' : cell);
+    rows.add('| ${cells.join(' | ')} |');
   }
 
   stdout
@@ -1209,5 +1238,53 @@ void main(List<String> arguments) {
       'of its rejection loop varies by design. One attempt is.',
     )
     ..writeln('sink: $sink');
-  exitCode = failed && !diagnosis ? 1 : 0;
+  writeSummary(
+    diagnosis ? 'Base64 codec diagnosis' : 'Timing check',
+    failed,
+    rows,
+  );
+  exitCode = failed ? 1 : 0;
+}
+
+/// Appends [rows] to the file that GITHUB_STEP_SUMMARY names, under a
+/// heading with [title] and the processor model. Does nothing outside
+/// GitHub Actions.
+void writeSummary(String title, bool failed, List<String> rows) {
+  final path = Platform.environment['GITHUB_STEP_SUMMARY'];
+  if (path == null || path.isEmpty) return;
+  final verdict = failed
+      ? 'A case that counts was flagged. It is in bold. A shared runner is '
+            'noisy: measure it again before trusting or dismissing it, and '
+            'read it before any release.'
+      : 'No case that counts was flagged.';
+  File(path).writeAsStringSync(
+    [
+      '### $title',
+      '',
+      'Processor: ${processorModel()}. Threshold |t| < $threshold.',
+      '',
+      verdict,
+      '',
+      '| Case | Classes | t | Difference | Verdict |',
+      '| --- | --- | --- | --- | --- |',
+      ...rows,
+      '',
+      '',
+    ].join('\n'),
+    mode: FileMode.append,
+  );
+}
+
+/// The model name of the processor on Linux, or a placeholder elsewhere.
+String processorModel() {
+  try {
+    for (final line in File('/proc/cpuinfo').readAsLinesSync()) {
+      if (line.startsWith('model name')) {
+        return line.substring(line.indexOf(':') + 1).trim();
+      }
+    }
+  } on FileSystemException {
+    // Not Linux.
+  }
+  return 'not known';
 }

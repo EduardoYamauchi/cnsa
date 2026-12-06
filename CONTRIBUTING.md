@@ -63,7 +63,12 @@ Everything in the repository is written in English.
 ## How releases happen
 
 A maintainer bumps the version, pushes a tag `vX.Y.Z` and approves the
-publishing job in GitHub Actions. The charts of the README are loaded from
+publishing job in GitHub Actions. Before the tag, the maintainer reads the
+summary of the CI run of that commit. The timing job writes a table there,
+with the processor model, and a flagged case is in bold. That job never
+fails the build, because shared runners are noisy, so nobody notices a flag
+unless they read it. Version 1.1.1 shipped a Base64 encoder that the job
+had flagged on AMD runners (risk R-15). The charts of the README are loaded from
 that tag, so a release that changes the numbers also runs
 `tool/build_charts.py` and updates the tag in the image addresses. A chart
 that is redrawn between releases is loaded from `main` until the next

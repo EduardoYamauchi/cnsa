@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Tooling:
+
+- The timing check writes a table of its results and the processor model
+  to the summary of the CI run, with flagged cases in bold, so they show on
+  the page of the run and not only in the log.
+- `./timing_check --diagnose-pem` exits with 1 when a Base64 case of the
+  package or a null case is flagged, and CI turns that into a warning. The
+  copies of earlier code it compares with do not count.
+
 ## 1.1.2
 
 No change to the public API.
