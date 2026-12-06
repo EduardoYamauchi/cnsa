@@ -35,6 +35,16 @@ Features:
   warning, so a project that uses those names gets more warnings than with
   1.1. The inventory lists them with their curve.
 
+Documentation:
+
+- The inventory rules are now checked against the NSA advisory itself
+  (PP-26-4956, December 2026), not only the passages a secondary source
+  quoted (risk R-16). Those passages match, and no rule changed. The
+  README now cites the advisory, gives its month instead of
+  2 December 2026, and adds what the secondary source left out: IKE
+  groups 22 to 24 as deprecated Diffie-Hellman groups, and the CNSA 1.0
+  minimums of its appendix.
+
 Tests:
 
 - The four HMAC and HKDF files of Wycheproof, 514 cases, copied unchanged

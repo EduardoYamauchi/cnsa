@@ -502,6 +502,8 @@ once, under the specific name.
 The thresholds are those of CNSA 1.0, the suite before this one:
 ECDH and ECDSA on P-384, and RSA and Diffie-Hellman with a modulus of 3072
 bits or more ([RFC 9151](https://www.rfc-editor.org/rfc/rfc9151), section 4).
+The appendix of the NSA advisory that the rules follow gives the same
+values, see [below](#where-the-inventory-rules-come-from).
 
 What the inventory does not see, on top of the limits above:
 
@@ -607,33 +609,36 @@ inventory is not part of the log.
 
 ### Where the inventory rules come from
 
-The six rules follow the inventory step of the NSA advisory "Immediate
-Actions to Push Toward Post-Quantum" of 2 December 2026. **We have not read
-the advisory.** Its text was not available to us when the rules were
-written, so they rest on the passages quoted in
-[What to Make of the NSA Advisory](https://words.filippo.io/nsa-advisory/)
-by Filippo Valsorda, which is a secondary source. Read the advisory itself
-before you rely on any of this.
+The six rules follow the NSA Cybersecurity Advisory
+[Immediate Actions to Push Toward Post-Quantum](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)
+(PP-26-4956, version 1.0, December 2026). Its first action is an inventory
+of where cryptography is used. Up to 1.1.3 the rules rested on passages of
+the advisory quoted in a secondary source, because we had not read it. For
+1.2.0 we read the advisory itself. The quoted passages match its text, and
+no rule had to change.
 
-The words of the advisory, as that post quotes them, and what each rule
-makes of them:
+What the advisory says, and what each rule makes of it:
 
-| Rule | Quoted from the advisory | Decided by this package |
+| Rule | In the advisory | Decided by this package |
 | --- | --- | --- |
-| `--inventory` | "Record which algorithms each system uses for key establishment, signatures, and certificates" | The inventory covers key establishment and signatures, and from 1.2.0 the keys of certificates and key files in the formats [listed above](#certificates-and-key-files) |
-| `dsa` | "DSA" | Which spellings count |
-| `other-curve` | "elliptic curves other than P-384 or P-521 for ECDH or ECDSA" | The quotation names no curve. The rule reports every named curve other than those two, Curve25519 and Curve448 included |
-| `eddsa` | "EdDSA" | Ed25519 and Ed448 are reported as EdDSA |
-| `dh-short-group` | "deprecated Diffie-Hellman groups" | The quotation does not say which groups are deprecated. The rule reports the named groups below 3072 bits, the minimum of CNSA 1.0 |
-| `pairing` | "pairing-based cryptography" | Which names count: pairing-friendly curves, BLS signatures, KZG and Groth16 |
-| `rsa-short-key` | "Verify the use of RSA 3K or P-384 as the base size for roots when updating infrastructure", with the footnote "2K may be required for legacy support in certain instances" | The sentence is about roots. Using 3072 bits as the line for every RSA key in the source is our choice. The advisory's list of examples, as quoted, does not include RSA |
+| `--inventory` | Action 1: "Record which algorithms each system uses for key establishment, signatures, and certificates" | The advisory means systems: TLS, IPsec, SSH, PKI and certificates, code signing, Wi-Fi and identity credentials. The audit reads one code base: names in the source, and since 1.2.0 the keys of certificates and key files in the formats [listed above](#certificates-and-key-files) |
+| `dsa` | Action 1 lists DSA | Which spellings count |
+| `other-curve` | Action 1: elliptic curves other than P-384 or P-521 for ECDH or ECDSA | The advisory names no curve to report. The rule reports every named curve other than those two, Curve25519 and Curve448 included. The CNSA 1.0 table of the appendix lists P-384 only. The rule follows action 1 and leaves P-521 to the `elliptic-curve` rule |
+| `eddsa` | Action 1 lists EdDSA | Ed25519 and Ed448 are reported as EdDSA |
+| `dh-short-group` | Action 1 lists deprecated Diffie-Hellman groups. Action 2 gives IKE groups 22 to 24 as an example, and the appendix sets a minimum of 3072 bits for Diffie-Hellman in CNSA 1.0 | The rule reports the named groups below 3072 bits, IKE groups 22 to 24 among them |
+| `pairing` | Action 1 lists pairing-based cryptography | Which names count: pairing-friendly curves, BLS signatures, KZG and Groth16 |
+| `rsa-short-key` | Action 3: RSA 3K or P-384 as the base size for roots, with a footnote that 2K may be needed for legacy support. The appendix sets a minimum of 3072 bits for RSA in CNSA 1.0, for key establishment and for signatures | The rule reports every RSA key size below 3072 bits in the source, not only roots. It cannot tell which keys serve legacy support |
 
-The advisory, as quoted, gives DSA, the curves, EdDSA, the Diffie-Hellman
-groups and pairings as examples of "algorithms not approved in CNSA 2.0 or
-CNSA 1.0".
+Action 1 gives DSA, the curves, EdDSA, the Diffie-Hellman groups and
+pairings as examples of algorithms not approved in CNSA 2.0 or CNSA 1.0. It
+gives no reason for the list and says nothing about how strong each of
+those algorithms is.
 
-The post also draws conclusions of its own. They are its author's reading
-and not statements of the NSA, and the audit does not act on them:
+The secondary source the rules first relied on,
+[What to Make of the NSA Advisory](https://words.filippo.io/nsa-advisory/)
+by Filippo Valsorda, draws conclusions of its own. They are its author's
+reading. None of them is in the advisory, and the audit does not act on
+them:
 
 - that 256-bit elliptic curves such as P-256 and Curve25519 are likely
   broken or much weaker than believed;
@@ -994,7 +999,8 @@ algorithm number they implement, and names follow the FIPS documents.
 - [RFC 9151](https://www.rfc-editor.org/rfc/rfc9151), CNSA 1.0 profile for TLS, for the thresholds of the inventory rules
 - [RFC 4253](https://www.rfc-editor.org/rfc/rfc4253), [RFC 2409](https://www.rfc-editor.org/rfc/rfc2409), [RFC 3526](https://www.rfc-editor.org/rfc/rfc3526), [RFC 5114](https://www.rfc-editor.org/rfc/rfc5114) and [RFC 7919](https://www.rfc-editor.org/rfc/rfc7919), for the sizes of the named Diffie-Hellman groups
 - [CycloneDX 1.6 JSON schema](https://cyclonedx.org/schema/bom-1.6.schema.json), for the bill of materials of the audit command
-- [What to Make of the NSA Advisory](https://words.filippo.io/nsa-advisory/), Filippo Valsorda, 2 December 2026. A secondary source: it quotes the NSA advisory that the inventory rules follow, which we have not read
+- [Immediate Actions to Push Toward Post-Quantum](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF), NSA Cybersecurity Advisory PP-26-4956, version 1.0, December 2026, for the inventory rules
+- [What to Make of the NSA Advisory](https://words.filippo.io/nsa-advisory/), Filippo Valsorda, 2 December 2026. A commentary on that advisory, which the inventory rules followed until 1.2.0
 
 ## API stability
 

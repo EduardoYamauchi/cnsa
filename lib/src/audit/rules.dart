@@ -262,8 +262,8 @@ final List<AuditRule> cnsaAuditRules = List.unmodifiable([
   // CNSA 1.0 allowed ECDH and ECDSA on P-384, and RSA and Diffie-Hellman
   // with a modulus of 3072 bits or more (RFC 9151, section 4). The rules
   // below report what falls short of that. They exist for the inventory
-  // that the NSA advisory of 2 December 2026 asks for, which this package
-  // knows only through quotations (see the README). Each one can match the
+  // that the NSA advisory PP-26-4956 of December 2026 asks for, whose
+  // appendix gives the same minimums (see the README). Each one can match the
   // same text as an older, more general rule above: `secp256r1` is an
   // `elliptic-curve` finding and an `other-curve` finding.
   AuditRule(

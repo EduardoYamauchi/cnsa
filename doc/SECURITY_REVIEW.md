@@ -86,8 +86,10 @@ Limits:
   coverage-guided fuzzer explores.
 - Dart is memory safe, so the tests look for wrong exceptions and wrong
   acceptances. They say nothing about timing.
-- The audit command reads source files and `pubspec.yaml`. It is not fuzzed.
-  For what its inventory misses, see R-16.
+- The audit command reads source files, `pubspec.yaml` and, with
+  `--inventory`, key files. Its key file reader gets 2000 damaged keys in
+  its tests. The rest is not fuzzed. For what its inventory misses, see
+  R-16.
 
 ## Risk register
 
@@ -111,7 +113,7 @@ it applies.
 | R-13 | Not tested on physical phones | Low | Open |
 | R-14 | Key generation time depends on the seed | Low | Open, follows the standards |
 | R-15 | PEM decoding and encoding of a private key took a time that depended on the key on x64 | Low | Open, mechanism not identified |
-| R-16 | The inventory of the audit command reads names only and follows an advisory we have not read | Medium | Open, documented |
+| R-16 | The inventory of the audit command sees names in the source and key files only | Medium | Open, documented. The advisory was read for 1.2.0 |
 | R-17 | GHASH multiplication took a time that depended on the block on AMD EPYC processors | Low | Mitigated in 1.2.0, still measured |
 
 ### R-01 Division by q on secret values
@@ -722,34 +724,49 @@ A push cannot choose the processor model of its runner. Sampling every
 day gives the Xeon 8370C, and other models, a chance to come up again. Its
 second run came from that workflow on the day it was added.
 
-### R-16 The inventory of the audit command reads names only and follows an advisory we have not read
+### R-16 The inventory of the audit command sees names in the source and key files only
 
 `dart run cnsa:audit --inventory` and the rules `other-curve`, `eddsa`,
-`dsa`, `dh-short-group`, `rsa-short-key` and `pairing` exist for the
-inventory step of the NSA advisory of 2 December 2026. A team that takes
-the result for a complete inventory can leave a weak algorithm in place.
-Two things make it incomplete.
+`dsa`, `dh-short-group`, `rsa-short-key` and `pairing` exist for the first
+action of the NSA advisory "Immediate Actions to Push Toward Post-Quantum"
+(PP-26-4956, version 1.0, December 2026): an inventory of where
+cryptography is used. A team that takes the result for a complete
+inventory can leave a weak algorithm in place.
 
-The source. We have not read the advisory. The rules rest on the passages
-quoted in
+The source, resolved for 1.2.0. Up to 1.1.3 the rules rested on passages
+of the advisory quoted in
 [What to Make of the NSA Advisory](https://words.filippo.io/nsa-advisory/),
-a secondary source. If that post leaves out a passage that matters, or
-quotes one inexactly, the rules are off in the same way. The README keeps
-three things apart: the quoted words, the conclusions of the post's author,
-and what this package decided on its own, such as which Diffie-Hellman
-groups count as deprecated. The thresholds themselves, P-384 and 3072
-bits, are those of CNSA 1.0 in RFC 9151, which we did read.
+a secondary source, because we had not read the advisory. On 2026-12-06 we
+read it: a PDF of seven pages with the SHA-256 digest
+`5a77407358a0a585ac3821895e3aeba12503cc3f55a0ee152f4c0d1ebbce786a`. The
+quoted passages match its text, and no rule changed. Three things the
+secondary source did not give are now in the README:
 
-The method. The inventory records names in Dart source and package names
-in `pubspec.yaml`. It does not see:
+- action 2 gives IKE groups 22 to 24 as deprecated Diffie-Hellman groups.
+  `dh-short-group` already reported them;
+- the appendix repeats the CNSA 1.0 minimums of RFC 9151: P-384 for ECDH
+  and ECDSA, and 3072 bits for RSA and Diffie-Hellman;
+- the advisory gives no reason for its list of algorithms. The weaknesses
+  the secondary source infers are its author's reading.
 
-- certificates and key files, so not the algorithm or size of a root;
-- what a server or a library negotiates at run time;
+One difference stays by choice. Action 1 accepts P-384 and P-521, and the
+CNSA 1.0 table of the appendix lists P-384 only. The `other-curve` rule
+follows action 1.
+
+The method, still open. The advisory asks for an inventory of systems:
+TLS, IPsec, SSH, PKI and certificates, code signing, Wi-Fi and identity
+credentials. The audit reads one code base: names in Dart source, package
+names in `pubspec.yaml` and, with `--inventory`, certificates and key
+files. It does not see:
+
+- what a server or a library negotiates at run time, which is where most
+  of the systems in that list choose their algorithms;
+- encrypted private keys, OpenSSH keys, PKCS #12 files, and key files
+  without one of the endings the audit reads;
 - native code, platform channels and the packages that dependencies bring
   in;
-- an RSA key size that is not on the line that names RSA;
-- DSA written as `Dsa` or `dsa`, which ML-DSA code also writes, and JOSE
-  names such as `ES256`;
+- an RSA key size in the source that is not on the line that names RSA;
+- DSA written as `Dsa` or `dsa`, which ML-DSA code also writes;
 - anything on a line silenced with an ignore comment.
 
 It can also report a name that is not cryptography. We ran the six rules
@@ -765,8 +782,8 @@ The CycloneDX output of `--format=cyclonedx` holds the same inventory and
 has the same limits. A sample of it was checked against the CycloneDX 1.6
 JSON schema with a validator of our own, not with the CycloneDX tools.
 
-Next step: read the advisory and correct the rules and the README where
-they differ from it.
+Next step: none planned in the package. What runs is out of reach of a
+source scanner, and the README says so where it introduces the audit.
 
 ### R-17 GHASH multiplication took a time that depended on the block on AMD EPYC processors
 
