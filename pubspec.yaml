@@ -14,7 +14,7 @@ topics:
   - aes-gcm
 
 environment:
-  sdk: ^3.9.0
+  sdk: ^3.10.0
 
 executables:
   cnsa_audit: audit
