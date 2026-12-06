@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Security:
+
+- GHASH builds its 32-bit word products from shifts, masks and XOR
+  instead of integer multiplications (risk R-17). With the code of 1.1.3
+  the timing check found the multiplication slower or faster for one fixed
+  block than for random blocks in every run on AMD EPYC 9V74 and 7763
+  runners, by 0.05% to 0.18%. The new code was not flagged in any of those
+  runs. AES-256-GCM is slower for it: 56 ms instead of 39 ms to seal 1 MiB
+  on an Apple M2 Max.
+
 Features:
 
 - `HmacSha384` and `HmacSha512`: HMAC of RFC 2104, with `mac` and a
@@ -35,8 +45,9 @@ Tests:
 
 Tooling:
 
-- `./timing_check --diagnose-ghash` compares GHASH multiplication with a
-  copy written with shifts and masks only, for risk R-17.
+- `./timing_check --diagnose-ghash` measures GHASH multiplication with a
+  null case and a fixed case, next to a copy of the code of 1.1.3, for
+  risk R-17.
 - A workflow runs the timing check and both diagnoses every day on four
   runners and writes the tables to the run summary, for risks R-15 and
   R-17.

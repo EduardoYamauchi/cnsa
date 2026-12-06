@@ -743,14 +743,17 @@ compares the two with Welch's t-test.
 | PEM private key, decoding and encoding | zero against random keys | no difference found |
 | AES-256 encryption and key expansion | zero against random | no difference found |
 | GHASH multiplication | zero against random | no difference found |
+| HMAC-SHA-384 and HKDF-SHA-384 | zero against random key or secret | no difference found |
 | Tag comparison | first byte wrong against last byte wrong | no difference found |
 | ML-DSA-87 sampling of the secret vectors | one fixed seed against random seeds | differs, as FIPS 204 specifies |
 | Control: comparison with early exit | same classes | flagged, as it must be |
 
-That was an ahead-of-time build with Dart 3.12 on an Apple M2 Max. The 20
+That was an ahead-of-time build with Dart 3.12 on an Apple M2 Max. The 22
 cases whose classes differ only in secret data stayed under |t| = 4.5, the
-threshold dudect uses, in three runs in a row. The control was far above
-it.
+threshold dudect uses, in three runs in a row on 2026-12-06. The control
+was far above it. Those runs had the GHASH code of 1.1.3. The code of 1.2.0
+was measured in three runs of `--diagnose-ghash` on the same machine,
+with no flag.
 
 One case differs and is expected to. FIPS 204 samples the secret vectors of
 an ML-DSA key by rejection, so the time of key generation depends on how
@@ -896,7 +899,7 @@ Measured on an Apple M2 Max with macOS 27.2.1 and Dart 3.12.0, compiled
 ahead of time, on 2026-12-03. Each operation is timed call by call for about
 one second. Lower is better.
 
-![Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle. The same numbers are in the tables below.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v1.0.0/doc/images/speed-dark.png)
+![Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle. These are the numbers of 1.0.0. The tables below are current.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/v1.0.0/doc/images/speed-dark.png)
 
 | Operation | Median | 5th to 95th percentile |
 | --- | --- | --- |
@@ -907,14 +910,19 @@ one second. Lower is better.
 | ML-DSA-87 sign | 3.71 ms | 2.64 to 7.22 ms |
 | ML-DSA-87 verify | 2.32 ms | 2.22 to 2.38 ms |
 | LMS verify, SHA-256/192, H5, W8 | 2.38 ms | 2.26 to 2.41 ms |
-| AES-256-GCM seal, 1 MiB | 41.2 ms | 40.7 to 43.7 ms |
-| AES-256-GCM open, 1 MiB | 41.0 ms | 40.2 to 41.3 ms |
+| AES-256-GCM seal, 1 MiB | 56.0 ms | 55.9 to 57.5 ms |
+| AES-256-GCM open, 1 MiB | 56.2 ms | 56.0 to 56.4 ms |
 | SHA-384, 1 MiB | 12.4 ms | 12.4 to 12.5 ms |
 | SHA-512, 1 MiB | 12.4 ms | 12.1 to 12.5 ms |
 | ML-KEM-1024 private key from PEM | 0.51 ms | 0.50 to 0.52 ms |
 
 ML-DSA signing has a wide spread because the algorithm retries until a
 candidate signature is safe to publish.
+
+The AES-256-GCM rows were measured again on 2026-12-06 for 1.2.0, with
+Dart 3.12 on the same machine. GHASH became slower to fix risk R-17: the
+code of 1.1.3 took 39.0 ms for both, measured the same day. The chart
+above shows the numbers of 1.0.0.
 
 For scale, here are the classical algorithms that CNSA 2.0 replaces, in pure
 Dart with [pointycastle](https://pub.dev/packages/pointycastle) 4.0.0 on the
@@ -955,7 +963,10 @@ algorithm number they implement, and names follow the FIPS documents.
   reciprocal of q in double precision and corrects the result with integers.
 - No table is indexed by a secret. AES is bit-sliced: the state is eight
   words, one per bit position, and the S-box is a fixed circuit of AND and
-  XOR. GHASH multiplies with integer multiplications and masks.
+  XOR. GHASH builds its products from shifts, masks and XOR. Up to 1.1.3
+  it used integer multiplications, which took a time that depended on the
+  data on some AMD processors
+  ([R-17](doc/SECURITY_REVIEW.md#r-17-ghash-multiplication-took-a-time-that-depended-on-the-block-on-amd-epyc-processors)).
 - Constants are computed, not typed. The NTT roots are derived from their
   definitions when the library loads.
 - Keys are raw bytes in the core API. ASN.1, DER and PEM live in one file at

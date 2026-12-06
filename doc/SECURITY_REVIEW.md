@@ -112,7 +112,7 @@ it applies.
 | R-14 | Key generation time depends on the seed | Low | Open, follows the standards |
 | R-15 | PEM decoding and encoding of a private key took a time that depended on the key on x64 | Low | Open, mechanism not identified |
 | R-16 | The inventory of the audit command reads names only and follows an advisory we have not read | Medium | Open, documented |
-| R-17 | GHASH multiplication was flagged on AMD runners | Low | Open, not investigated |
+| R-17 | GHASH multiplication took a time that depended on the block on AMD EPYC processors | Low | Mitigated in 1.2.0, still measured |
 
 ### R-01 Division by q on secret values
 
@@ -160,8 +160,10 @@ Fixed in 0.2.0.
 - `lib/src/internal/aes256.dart` is bit-sliced. The state is eight 32-bit
   words, one per bit position, and the S-box is a fixed sequence of AND, XOR
   and shift operations. Two blocks are processed at a time.
-- `lib/src/internal/ghash.dart` computes the carry-less product with integer
-  multiplications and masks, with Karatsuba's method.
+- `lib/src/internal/ghash.dart` computes the carry-less product without a
+  table, with Karatsuba's method. Up to 1.1.3 the word products used
+  integer multiplications and masks. From 1.2.0 they use shifts and masks,
+  see R-17.
 - Base64 for PEM private keys is computed with arithmetic for the same
   reason.
 
@@ -169,8 +171,9 @@ Evidence: the AES-256-GCM vectors, the Wycheproof cases and the OpenSSL
 comparison pass unchanged. The timing check finds no difference between
 all-zero and random inputs for AES encryption, AES key expansion and GHASH.
 
-Cost: sealing 1 MiB takes 41 ms on the machine of the README, and a native
-library with hardware AES is several hundred times faster.
+Cost: sealing 1 MiB took 41 ms on the machine of the README with 0.2.0,
+and takes 56 ms with 1.2.0 (R-17). A native library with hardware AES is
+several hundred times faster.
 
 ### R-03 No constant-time guarantee from the Dart runtime
 
@@ -607,7 +610,8 @@ choose the processor of a runner, so it stays open until a run lands on
 that model again, and the summary of every CI run shows the model.
 
 One other case of the main check was flagged in these sixteen runs:
-GHASH multiplication, in three of them. It is risk R-17.
+GHASH multiplication, in three of them. It is risk R-17, mitigated in
+1.2.0.
 
 #### What the compiled code shows
 
@@ -734,9 +738,12 @@ JSON schema with a validator of our own, not with the CycloneDX tools.
 Next step: read the advisory and correct the rules and the README where
 they differ from it.
 
-### R-17 GHASH multiplication was flagged on AMD runners
+### R-17 GHASH multiplication took a time that depended on the block on AMD EPYC processors
 
-Status: open, not investigated yet.
+Status: mitigated in 1.2.0. GHASH no longer multiplies integers, and the
+timing check keeps measuring it.
+
+#### What was seen
 
 The timing check multiplies an all-zero block or random blocks by a random
 hash subkey, 128 times per measurement. In the sixteen runs of 2026-12-06
@@ -748,26 +755,73 @@ described under R-15 it was flagged three times, all on AMD processors:
 | AMD EPYC 9V74 | 3 | 1 | -6.59 | -0.028% |
 | Intel Xeon 6975P-C and Platinum 8573C | 4 | 0 | | |
 
-In thirteen of the sixteen runs the difference was negative, which means the
-all-zero block was faster. With the code of 1.0.0, ten runs had flagged it
-once (see R-15, What the timing check found). In the timing table of the
-Apple M2 Max its t is 0.79.
+#### The diagnosis
 
-`lib/src/internal/ghash.dart` has not changed since 0.2.0. It computes the
-carry-less product with integer multiplications and masks (R-02). The
-operands of those multiplications come from the block and the subkey. We
-have not looked at its compiled code or run a diagnosis of it, so we do
-not know whether the multiplications have anything to do with it, and we
-make no claim about the cause.
+`./timing_check --diagnose-ghash` measures three cases of the
+multiplication of 1.1.3: an all-zero block against random blocks, a null
+case with two sets of random blocks, and a fixed case with one random
+block, the same in every measurement, against random blocks. Next to them
+it measured a candidate whose 32-bit word products are built from shifts,
+masks and exclusive-or, with no integer multiplication. The candidate gave
+the same product as the package on 1000 random blocks before each run.
+
+Ten CI runs on 2026-12-06, Dart 3.14.2, ahead-of-time build. Six are
+attempts of one CI run, four are the first run of the daily timing
+workflow.
+The random generator of the tool has a fixed seed, so the fixed block was
+the same in all of them.
+
+| Processor | Runs | 1.1.3, all-zero | 1.1.3, null case | 1.1.3, fixed case | Candidate, all-zero | Candidate, fixed case |
+| --- | --- | --- | --- | --- | --- | --- |
+| AMD EPYC 9V74 | 4 | not flagged, largest \|t\| 1.67 | not flagged, 1.48 | **flagged 4 of 4**, t 27.89 to 34.99, +0.14% to +0.18% | not flagged, 1.62 | not flagged, 1.78 |
+| AMD EPYC 7763 | 4 | not flagged, 4.24 | **flagged 1 of 4**, t -4.97 | **flagged 4 of 4**, t -4.85 to -13.81, -0.05% to -0.14% | not flagged, 1.54 | not flagged, 2.51 |
+| Intel Xeon 6975P-C | 2 | not flagged, 2.42 | not flagged, 0.92 | not flagged, 1.28 | not flagged, 2.01 | not flagged, 1.96 |
+
+On the Apple M2 Max, three local runs flagged none of these cases, for
+either version. The largest \|t\| was 1.54.
+
+How we read it. On the 9V74 the fixed case is far above the threshold in
+every run, while the null case is not, so the time of the multiplication
+of 1.1.3 depended on the value of the block on that processor. On the
+7763 the evidence is weaker: the null case reached -4.97 once, so noise
+alone can come close to the smallest flags of the fixed case there. The
+sign of the difference was positive on the 9V74 and negative on the 7763.
+The candidate was not flagged in any of the ten runs.
+
+The machine code of the multiplication of 1.1.3, compiled with Dart 3.12
+for x64, has 27 `imul` instructions in `_multiply32` and no jump. The
+functions around it branch only on bounds checks, stack checks, the
+initialization of late fields and the untagging of the subkey words,
+which do not depend on the block. We have not found a documented reason
+why integer multiplication would take a time that depends on its operands
+on these processors, and we make no claim about the mechanism. Removing
+the multiplications removed the flag, and that is as far as the evidence
+goes.
+
+#### What changed in 1.2.0
+
+`_multiply32` in `lib/src/internal/ghash.dart` now builds the product with
+a loop of 32 steps. Each bit of the subkey word selects the block word
+through a mask, and the selected word is shifted into place. There is no
+branch and no table on the data. The rest of GHASH is unchanged. The
+AES-256-GCM vectors of NIST CAVP and Wycheproof and the OpenSSL comparison
+pass on the VM, JavaScript and WebAssembly. The diagnosis keeps a copy of
+the code of 1.1.3 to compare with on every run.
+
+Cost: sealing 1 MiB took 56.0 ms with 1.2.0 on the Apple M2 Max of the
+README, against 39.0 ms with the code of 1.1.3 measured the same day, 44%
+more.
 
 What it would take to matter: GHASH runs on the ciphertext, the
 associated data and the hash subkey, which is derived from the AES key.
-An attacker would need to time AES-GCM on the machine that holds the key,
-on a processor that shows the effect, and the difference seen is a few
-hundredths of a percent. The severity is our assessment.
+The running hash it multiplies depends on the subkey. An attacker would
+need to time AES-GCM on the machine that holds the key, on one of these
+processors, and the difference seen was below a fifth of a percent. The
+severity is our assessment.
 
-Next steps: a diagnosis mode like the one of R-15, with a null case and a
-fixed case, and the machine code of the multiplication on x64.
+What stays open: ten runs on two AMD models are a small sample. The daily
+timing workflow keeps measuring both versions, and the summary of each run
+names the processor.
 
 ## Reporting
 

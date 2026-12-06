@@ -5,14 +5,18 @@ import 'dart:typed_data';
 ///
 /// The usual fast implementations index a table with bits of the running
 /// hash, which is secret, so their timing depends on the processor cache.
-/// This one computes the carry-less product with ordinary integer
-/// multiplications. Each operand is split into three groups of bits that
-/// are three positions apart, so the carries of the multiplication fall in
-/// the gaps and can be masked away. Karatsuba's method keeps the number of
-/// multiplications down.
+/// This one builds the carry-less product of two 32-bit words from shifts,
+/// masks and exclusive-or, with no table and no branch on the data.
+/// Karatsuba's method keeps the number of word products down.
 ///
-/// No value here exceeds 32 bits, so the code behaves the same on the Dart
-/// VM and on the web.
+/// Up to 1.1.3 the word products used integer multiplications on bits
+/// spread three positions apart. The timing check found that version
+/// slower or faster for some blocks than for others on AMD EPYC
+/// processors, and not this one. See risk R-17 of
+/// `doc/SECURITY_REVIEW.md`.
+///
+/// No value here exceeds 32 bits after masking, so the code behaves the
+/// same on the Dart VM and on the web.
 final class GhashKey {
   /// Prepares multiplication by the 16-byte hash subkey [h].
   GhashKey(Uint8List h) {
@@ -115,35 +119,19 @@ final class GhashKey {
 
   /// Computes the 64-bit carry-less product of two 32-bit words and leaves
   /// its halves in [_wordLow] and [_wordHigh].
-  void _multiply32(int a, int b) {
-    final aLow = a & 0xffff;
-    final aHigh = a >>> 16;
-    final bLow = b & 0xffff;
-    final bHigh = b >>> 16;
-    final low = _multiply16(aLow, bLow);
-    final high = _multiply16(aHigh, bHigh);
-    final middle = _multiply16(aLow ^ aHigh, bLow ^ bHigh) ^ low ^ high;
-    _wordLow = (low ^ (middle << 16)) & 0xffffffff;
-    _wordHigh = high ^ (middle >>> 16);
-  }
-
-  /// The 31-bit carry-less product of two 16-bit values.
   ///
-  /// Each operand is split into the bits at positions 0, 1 and 2 modulo 3.
-  /// In the integer product of two such parts, at most six partial products
-  /// land on the same position, so their sum fits in the three bits before
-  /// the next position of that group and its lowest bit is the carry-less
-  /// result.
-  static int _multiply16(int x, int y) {
-    final x0 = x & 0x9249;
-    final x1 = x & 0x2492;
-    final x2 = x & 0x4924;
-    final y0 = y & 0x9249;
-    final y1 = y & 0x2492;
-    final y2 = y & 0x4924;
-    final z0 = (x0 * y0) ^ (x1 * y2) ^ (x2 * y1);
-    final z1 = (x0 * y1) ^ (x1 * y0) ^ (x2 * y2);
-    final z2 = (x0 * y2) ^ (x1 * y1) ^ (x2 * y0);
-    return (z0 & 0x49249249) | (z1 & 0x92492492) | (z2 & 0x24924924);
+  /// Each bit of [b] selects a copy of [a] through a mask of all ones or
+  /// zero, and the copy is shifted into place. The loop runs 32 times for
+  /// every input.
+  void _multiply32(int a, int b) {
+    var low = a & -(b & 1) & 0xffffffff;
+    var high = 0;
+    for (var i = 1; i < 32; i++) {
+      final term = a & -((b >>> i) & 1) & 0xffffffff;
+      low ^= (term << i) & 0xffffffff;
+      high ^= term >>> (32 - i);
+    }
+    _wordLow = low;
+    _wordHigh = high;
   }
 }

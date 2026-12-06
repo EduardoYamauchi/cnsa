@@ -114,8 +114,8 @@ jobs:
             exit "$status"
           fi
       # Risk R-17 of doc/SECURITY_REVIEW.md: GHASH multiplication on an
-      # all-zero block, with a null case and a fixed case, next to a
-      # candidate without integer multiplications. Same rules as above.
+      # all-zero block, with a null case and a fixed case, next to the code
+      # of 1.1.3, which used integer multiplications. Same rules as above.
       - name: Take GHASH multiplication apart
         run: |
           status=0

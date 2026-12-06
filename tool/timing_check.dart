@@ -41,10 +41,10 @@
 //   ./timing_check --diagnose-ghash
 //
 // runs the cases of risk R-17: GHASH multiplication of the package on an
-// all-zero block, a null case and a fixed case, next to a candidate that
-// computes the carry-less product with shifts and masks instead of integer
-// multiplications. The candidate is printed for information. The exit code
-// is 1 if a case of the package is flagged.
+// all-zero block, a null case and a fixed case, next to a copy of the code
+// of 1.1.3, which used integer multiplications and was flagged on AMD EPYC
+// processors. The copy is printed for information. The exit code is 1 if a
+// case of the package is flagged.
 //
 // When the environment variable GITHUB_STEP_SUMMARY names a file, as it does
 // in GitHub Actions, every mode also appends a table of their results and the
@@ -1243,12 +1243,12 @@ Uint8List base64DecodeMultiplied(String text) {
   return output;
 }
 
-/// A copy of `GhashKey` from `lib/src/internal/ghash.dart` in which
-/// `_multiply32` uses shifts and masks instead of integer multiplications:
-/// the candidate of risk R-17. Everything else is the same code.
-final class ShiftedGhashKey {
+/// A copy of `GhashKey` as it was up to 1.1.3, when `_multiply32` used
+/// integer multiplications on bits spread three positions apart. Kept to
+/// compare with the package on the processors where risk R-17 showed.
+final class MultipliedGhashKey {
   /// Prepares multiplication by the 16-byte hash subkey [h].
-  ShiftedGhashKey(Uint8List h) {
+  MultipliedGhashKey(Uint8List h) {
     final view = ByteData.sublistView(h);
     _h0 = view.getUint32(12);
     _h1 = view.getUint32(8);
@@ -1348,20 +1348,36 @@ final class ShiftedGhashKey {
 
   /// Computes the 64-bit carry-less product of two 32-bit words and leaves
   /// its halves in [_wordLow] and [_wordHigh].
-  ///
-  /// Each bit of [b] selects a copy of [a] through a mask of all ones or
-  /// zero, and the copy is shifted into place. The loop runs 32 times for
-  /// every input.
   void _multiply32(int a, int b) {
-    var low = a & -(b & 1) & 0xffffffff;
-    var high = 0;
-    for (var i = 1; i < 32; i++) {
-      final term = a & -((b >>> i) & 1) & 0xffffffff;
-      low ^= (term << i) & 0xffffffff;
-      high ^= term >>> (32 - i);
-    }
-    _wordLow = low;
-    _wordHigh = high;
+    final aLow = a & 0xffff;
+    final aHigh = a >>> 16;
+    final bLow = b & 0xffff;
+    final bHigh = b >>> 16;
+    final low = _multiply16(aLow, bLow);
+    final high = _multiply16(aHigh, bHigh);
+    final middle = _multiply16(aLow ^ aHigh, bLow ^ bHigh) ^ low ^ high;
+    _wordLow = (low ^ (middle << 16)) & 0xffffffff;
+    _wordHigh = high ^ (middle >>> 16);
+  }
+
+  /// The 31-bit carry-less product of two 16-bit values.
+  ///
+  /// Each operand is split into the bits at positions 0, 1 and 2 modulo 3.
+  /// In the integer product of two such parts, at most six partial products
+  /// land on the same position, so their sum fits in the three bits before
+  /// the next position of that group and its lowest bit is the carry-less
+  /// result.
+  static int _multiply16(int x, int y) {
+    final x0 = x & 0x9249;
+    final x1 = x & 0x2492;
+    final x2 = x & 0x4924;
+    final y0 = y & 0x9249;
+    final y1 = y & 0x2492;
+    final y2 = y & 0x4924;
+    final z0 = (x0 * y0) ^ (x1 * y2) ^ (x2 * y1);
+    final z1 = (x0 * y1) ^ (x1 * y0) ^ (x2 * y2);
+    final z2 = (x0 * y2) ^ (x1 * y1) ^ (x2 * y0);
+    return (z0 & 0x49249249) | (z1 & 0x92492492) | (z2 & 0x24924924);
   }
 }
 
@@ -1373,18 +1389,18 @@ List<TimingCase> buildGhashDiagnosis() {
   const poolSize = 32;
   final hashKey = randomBytes(16);
   final package = GhashKey(hashKey);
-  final candidate = ShiftedGhashKey(hashKey);
+  final previous = MultipliedGhashKey(hashKey);
 
-  // The candidate must give the same product, or the comparison is void.
+  // The copy must give the same product, or the comparison is void.
   for (var round = 0; round < 1000; round++) {
     final block = randomBytes(16);
     final expected = Uint8List.fromList(block);
     final actual = Uint8List.fromList(block);
     package.multiply(expected);
-    candidate.multiply(actual);
+    previous.multiply(actual);
     for (var i = 0; i < 16; i++) {
       if (expected[i] != actual[i]) {
-        throw StateError('The candidate gives another product');
+        throw StateError('The copy of 1.1.3 gives another product');
       }
     }
   }
@@ -1428,7 +1444,7 @@ List<TimingCase> buildGhashDiagnosis() {
     },
   );
 
-  const candidateInformation = 'candidate, kept to compare';
+  const previousInformation = 'code of 1.1.3, kept to compare';
   return [
     multiplied(
       'GHASH multiplication of the package',
@@ -1455,22 +1471,22 @@ List<TimingCase> buildGhashDiagnosis() {
       package.multiply,
     ),
     multiplied(
-      'GHASH multiplication with shifts and masks',
+      'GHASH multiplication of 1.1.3',
       'all-zero block',
       'random blocks',
       zeroBlocks,
       randomA,
-      candidate.multiply,
-      information: candidateInformation,
+      previous.multiply,
+      information: previousInformation,
     ),
     multiplied(
-      'GHASH multiplication with shifts and masks, fixed case',
+      'GHASH multiplication of 1.1.3, fixed case',
       'one fixed random block',
       'random blocks',
       fixedBlocks,
       randomA,
-      candidate.multiply,
-      information: candidateInformation,
+      previous.multiply,
+      information: previousInformation,
     ),
   ];
 }
