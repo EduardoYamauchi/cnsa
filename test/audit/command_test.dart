@@ -77,6 +77,23 @@ void main() {
       expect(result.stdout, isNot(contains('BEGIN')));
     });
 
+    test('reads OpenSSH files by name, with no rule to name', () {
+      // An Ed25519 key blob: the type and 32 bytes (RFC 8709).
+      final blob = [
+        0, 0, 0, 11, ...ascii.encode('ssh-ed25519'), //
+        0, 0, 0, 32, ...List.filled(32, 7),
+      ];
+      write(
+        'deploy/authorized_keys',
+        'no-pty ssh-ed25519 ${base64.encode(blob)} ci@example\n',
+      );
+
+      final result = audit(['--inventory', project.path]);
+      expect(result.exitCode, 0);
+      expect(result.stdout, contains('  Ed25519  1 place  outside CNSA 2.0\n'));
+      expect(result.stdout, contains('deploy/authorized_keys:1:8  public key'));
+    });
+
     test('skips hidden directories, build output and other file types', () {
       write('.dart_tool/cache.dart', 'final d = md5;\n');
       write('build/out.dart', 'final d = md5;\n');

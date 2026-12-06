@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0
+
+Features:
+
+- `cnsa:audit --inventory` reads OpenSSH keys: one-line public keys in
+  `.pub` files, `authorized_keys` and `known_hosts`, the `SSH2 PUBLIC KEY`
+  blocks of RFC 4716, and `OPENSSH PRIVATE KEY` files, also when a
+  passphrase protects them. It reads `authorized_keys`, `known_hosts`,
+  `id_rsa` and the other default key names, and `ssh_host_*_key`, whatever
+  their ending. RSA keys come with their size, ECDSA keys with their curve.
+- The inventory reads XMSS and XMSS^MT keys and certificates (RFC 9802)
+  and lists them as XMSS, part of CNSA 2.0.
+
+Fixes:
+
+- The text report of the inventory printed `outside CNSA 2.0 ()` for an
+  algorithm found only in key files. It now prints `outside CNSA 2.0`.
+
 ## 1.2.0
 
 Security:

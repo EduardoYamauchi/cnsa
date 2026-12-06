@@ -87,8 +87,11 @@ final class AuditReport {
           ..writeln(entry.use.heading);
       }
       final places = entry.count == 1 ? '1 place' : '${entry.count} places';
+      // An algorithm seen only in key files has no rule to name.
       final status = entry.inCnsa2
           ? 'part of CNSA 2.0'
+          : entry.rules.isEmpty
+          ? 'outside CNSA 2.0'
           : 'outside CNSA 2.0 (${entry.rules.join(', ')})';
       buffer.writeln('  ${entry.algorithm}  $places  $status');
       for (final location in entry.locations) {

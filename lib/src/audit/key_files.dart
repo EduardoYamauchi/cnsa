@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import '../internal/der.dart';
 import 'inventory.dart';
+import 'ssh_keys.dart';
 
 /// The file name endings the inventory reads as certificates or key files.
 const List<String> keyFileExtensions = [
@@ -18,11 +19,20 @@ const List<String> keyFileExtensions = [
   '.p8',
 ];
 
+/// The OpenSSH files the inventory reads whatever their ending: the lists
+/// of keys a server or a client trusts, the default names of user keys and
+/// the host keys of a server.
+final RegExp _sshFileName = RegExp(
+  r'^(?:authorized_keys2?|known_hosts2?|'
+  r'id_(?:rsa|dsa|ecdsa|ecdsa_sk|ed25519|ed25519_sk)|'
+  r'ssh_host_[a-z0-9]+_key)$',
+);
+
 /// Whether the inventory reads the file called [name] as a certificate or a
 /// key file.
 bool isKeyFileName(String name) {
   final lower = name.toLowerCase();
-  return keyFileExtensions.any(lower.endsWith);
+  return keyFileExtensions.any(lower.endsWith) || _sshFileName.hasMatch(name);
 }
 
 /// The algorithms of the public keys, by the object identifier of
@@ -46,6 +56,10 @@ const Map<String, (String, CryptoUse)> _keyAlgorithms = {
   '2.16.840.1.101.3.4.3.18': ('ML-DSA-65', CryptoUse.signature),
   '2.16.840.1.101.3.4.3.19': ('ML-DSA-87', CryptoUse.signature),
   '1.2.840.113549.1.9.16.3.17': ('LMS', CryptoUse.signature),
+  // XMSS and XMSS^MT (RFC 9802, sections 4.2 and 4.3). Both are listed as
+  // XMSS, as the source rules list them, and as HSS is listed as LMS.
+  '1.3.6.1.5.5.7.6.34': ('XMSS', CryptoUse.signature),
+  '1.3.6.1.5.5.7.6.35': ('XMSS', CryptoUse.signature),
 };
 
 /// The algorithms with which an issuer signs a certificate, by the object
@@ -72,6 +86,8 @@ const Map<String, String> _signatureAlgorithms = {
   '2.16.840.1.101.3.4.3.18': 'ML-DSA-65',
   '2.16.840.1.101.3.4.3.19': 'ML-DSA-87',
   '1.2.840.113549.1.9.16.3.17': 'LMS',
+  '1.3.6.1.5.5.7.6.34': 'XMSS',
+  '1.3.6.1.5.5.7.6.35': 'XMSS',
 };
 
 /// The named curves, by object identifier.
@@ -88,7 +104,12 @@ const Map<String, String> _curves = {
 };
 
 /// The algorithms of CNSA 2.0 among the names above.
-const Set<String> _suiteAlgorithms = {'ML-KEM-1024', 'ML-DSA-87', 'LMS'};
+const Set<String> _suiteAlgorithms = {
+  'ML-KEM-1024',
+  'ML-DSA-87',
+  'LMS',
+  'XMSS',
+};
 
 /// The PEM labels that hold a certificate.
 const Set<String> _certificateLabels = {
@@ -104,20 +125,19 @@ final RegExp _pemBlock = RegExp(
 /// Reads the certificate or key file [bytes] at [path] for the inventory.
 ///
 /// A PEM file can hold several blocks, and each is reported at the line of
-/// its `BEGIN` line. A file without PEM blocks is read as one DER
-/// structure, reported at line 1. Blocks and files that are not a
-/// certificate, a SubjectPublicKeyInfo, a PKCS #8 private key or one of
-/// the older RSA and EC key formats are skipped, and so are encrypted
-/// private keys, whose algorithm is not visible.
+/// its `BEGIN` line. OpenSSH keys are read too: one-line public keys, as in
+/// `authorized_keys` and `known_hosts`, the blocks of RFC 4716 and OpenSSH
+/// private keys, encrypted or not. A file with none of these is read as one
+/// DER structure, reported at line 1. Blocks and files that are not a
+/// certificate, a SubjectPublicKeyInfo, a PKCS #8 private key, one of the
+/// older RSA and EC key formats or an OpenSSH key are skipped, and so are
+/// encrypted PKCS #8 private keys, whose algorithm is not visible.
 ///
 /// The match of each sighting says where the name was found: `certificate
 /// key`, `certificate signature`, `public key` or `private key`.
 List<InventorySighting> scanKeyFile(String path, Uint8List bytes) {
   final text = latin1.decode(bytes);
   final blocks = _pemBlock.allMatches(text).toList();
-  if (blocks.isEmpty) {
-    return _readStructure(path, 1, null, bytes);
-  }
   final sightings = <InventorySighting>[];
   for (final block in blocks) {
     final line = '\n'.allMatches(text.substring(0, block.start)).length + 1;
@@ -127,10 +147,44 @@ List<InventorySighting> scanKeyFile(String path, Uint8List bytes) {
     } on FormatException {
       continue;
     }
-    sightings.addAll(_readStructure(path, line, block[1], der));
+    if (block[1] == 'OPENSSH PRIVATE KEY') {
+      try {
+        sightings.addAll(_sshSightings(path, scanSshPrivateKey(der, line)));
+      } on FormatException {
+        continue;
+      }
+    } else {
+      sightings.addAll(_readStructure(path, line, block[1], der));
+    }
   }
-  return sightings;
+  sightings.addAll(_sshSightings(path, scanSshPublicKeys(text)));
+  if (blocks.isEmpty && sightings.isEmpty) {
+    return _readStructure(path, 1, null, bytes);
+  }
+  // In line order. Sightings of one line keep their order: the key of a
+  // certificate comes before its signature.
+  final order = [for (var i = 0; i < sightings.length; i++) i]
+    ..sort((a, b) {
+      final byLine = sightings[a].line.compareTo(sightings[b].line);
+      return byLine != 0 ? byLine : a.compareTo(b);
+    });
+  return [for (final i in order) sightings[i]];
 }
+
+/// The sightings of the OpenSSH [keys] found in the file at [path].
+Iterable<InventorySighting> _sshSightings(String path, List<SshKey> keys) =>
+    keys.map(
+      (key) => InventorySighting(
+        kind: keyFileKind,
+        path: path,
+        line: key.line,
+        column: key.column,
+        match: key.match,
+        algorithm: key.algorithm,
+        use: key.use,
+        inCnsa2: _suiteAlgorithms.contains(key.algorithm),
+      ),
+    );
 
 /// Reads one DER structure with the PEM [label], or without a label for a
 /// DER file, and returns its sightings. Unknown or damaged structures give
@@ -281,14 +335,18 @@ List<(String, CryptoUse, String)> _privateKeyInfo(Uint8List der) {
     wrapped ? DerReader(der).read(derSequence, 'RSAPrivateKey') : der,
   )..read(derInteger, 'version');
   final modulus = key.read(derInteger, 'modulus');
-  return ('RSA-${_bitLength(modulus)}', CryptoUse.unspecified, 'private key');
+  return (
+    'RSA-${unsignedBitLength(modulus)}',
+    CryptoUse.unspecified,
+    'private key',
+  );
 }
 
 /// The RSA public key of PKCS #1 (RFC 8017, appendix A.1.1), without its
 /// SEQUENCE header.
 (String, CryptoUse) _rsa(Uint8List content) {
   final modulus = DerReader(content).read(derInteger, 'modulus');
-  return ('RSA-${_bitLength(modulus)}', CryptoUse.unspecified);
+  return ('RSA-${unsignedBitLength(modulus)}', CryptoUse.unspecified);
 }
 
 /// The EC private key of SEC 1 (RFC 5915). The curve is in the optional
@@ -314,16 +372,6 @@ String _curveName(DerReader algorithm) {
   if (algorithm.nextTag != derObjectIdentifier) return 'Elliptic curve';
   final oid = _oid(algorithm.read(derObjectIdentifier, 'namedCurve'));
   return _curves[oid] ?? 'Elliptic curve';
-}
-
-/// The number of bits of the positive DER INTEGER [content].
-int _bitLength(Uint8List content) {
-  var start = 0;
-  while (start < content.length && content[start] == 0) {
-    start++;
-  }
-  if (start == content.length) return 0;
-  return (content.length - start - 1) * 8 + content[start].bitLength;
 }
 
 /// The dotted form of the OBJECT IDENTIFIER [content] (X.690, 8.19).

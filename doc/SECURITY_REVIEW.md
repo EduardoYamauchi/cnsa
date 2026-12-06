@@ -87,8 +87,8 @@ Limits:
 - Dart is memory safe, so the tests look for wrong exceptions and wrong
   acceptances. They say nothing about timing.
 - The audit command reads source files, `pubspec.yaml` and, with
-  `--inventory`, key files. Its key file reader gets 2000 damaged keys in
-  its tests. The rest is not fuzzed. For what its inventory misses, see
+  `--inventory`, key files. Its key file reader gets 4000 damaged keys in
+  its tests, half of them OpenSSH keys. The rest is not fuzzed. For what its inventory misses, see
   R-16.
 
 ## Risk register
@@ -761,8 +761,8 @@ files. It does not see:
 
 - what a server or a library negotiates at run time, which is where most
   of the systems in that list choose their algorithms;
-- encrypted private keys, OpenSSH keys, PKCS #12 files, and key files
-  without one of the endings the audit reads;
+- encrypted PKCS #8 private keys, PKCS #12 files, and key files whose
+  name is not one the audit reads. OpenSSH keys are read since 1.3.0;
 - native code, platform channels and the packages that dependencies bring
   in;
 - an RSA key size in the source that is not on the line that names RSA;

@@ -149,8 +149,9 @@ problem, and a clean report does not prove that a project is compliant.
 The inventory also lists the CNSA 2.0 algorithms it sees, which are not
 findings. It leaves out what an ignore comment silences. Keys of
 certificates and key files are in the inventory only: they are not
-findings and do not change the exit code. Encrypted private keys, OpenSSH
-keys and PKCS #12 files are not read.''';
+findings and do not change the exit code. OpenSSH keys are read, in
+authorized_keys and known_hosts too. Encrypted PKCS #8 private keys and
+PKCS #12 files are not read.''';
 
   /// The text printed for `--list-rules`.
   static String describeRules() {

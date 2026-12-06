@@ -509,7 +509,7 @@ What the inventory does not see, on top of the limits above:
 
 - Certificates and key files in formats other than the ones listed in
   [Certificates and key files](#certificates-and-key-files), and those
-  that a file name does not mark with one of its endings.
+  whose file name is not one it reads.
 - An RSA key size, unless the number is joined to the name (`RSA-2048`) or
   stands on the same line as the name and a word such as `generate`, `bits`,
   `size` or `modulus`. A call spread over several lines is reported as RSA
@@ -524,10 +524,12 @@ What the inventory does not see, on top of the limits above:
 #### Certificates and key files
 
 With `--inventory` the audit also reads certificates and key files: the
-files ending in `.pem`, `.crt`, `.cer`, `.der`, `.key`, `.pub` and `.p8`.
-It records the algorithm of each key, with the RSA key size and the curve
-read from the key itself, and the algorithm the issuer of a certificate
-signed it with.
+files ending in `.pem`, `.crt`, `.cer`, `.der`, `.key`, `.pub` and `.p8`,
+and since 1.3.0 the OpenSSH files `authorized_keys`, `known_hosts`, the
+user keys `id_rsa`, `id_ecdsa`, `id_ed25519` and the others of that form,
+and the server keys `ssh_host_*_key`. It records the algorithm of each key,
+with the RSA key size and the curve read from the key itself, and the
+algorithm the issuer of a certificate signed it with.
 
 ```text
 Use not visible in the name
@@ -539,7 +541,8 @@ Use not visible in the name
 The match says what was read: `certificate key`, `certificate signature`,
 `public key` or `private key`. A PEM file with several blocks, such as a
 bundle of certificates, gives one place per block, at the line of its
-`BEGIN` line. A file without PEM blocks is read as DER.
+`BEGIN` line. An OpenSSH key on one line is reported at the column of its
+type, after any options or host names. A file with neither is read as DER.
 
 Key files are part of the inventory only. They are not findings, have no
 rule, and do not change the exit code, so the audit without `--inventory`
@@ -548,11 +551,31 @@ report.
 
 What it reads: X.509 certificates, SubjectPublicKeyInfo public keys,
 PKCS #8 private keys, and the older `RSA PRIVATE KEY`, `RSA PUBLIC KEY` and
-`EC PRIVATE KEY` formats. What it skips: encrypted private keys, whose
-algorithm is not visible, OpenSSH keys, PKCS #12 files, and keys of
-algorithms it does not know. The key size of the issuer of a certificate
-is not in the certificate, so its signature is listed as `RSA` or `ECDSA`
-without one.
+`EC PRIVATE KEY` formats. XMSS and XMSS^MT keys
+([RFC 9802](https://www.rfc-editor.org/rfc/rfc9802)) are listed as XMSS,
+part of CNSA 2.0, as HSS keys are listed as LMS.
+
+From OpenSSH it reads:
+
+- public keys on one line, in `.pub` files, `authorized_keys` and
+  `known_hosts`, with any options, host names, markers and comment;
+- the `SSH2 PUBLIC KEY` blocks of
+  [RFC 4716](https://www.rfc-editor.org/rfc/rfc4716), which
+  `ssh-keygen -e` writes;
+- `OPENSSH PRIVATE KEY` files, also when a passphrase protects them, since
+  the public keys stand in clear before the encrypted part;
+- RSA, DSA, ECDSA on P-256, P-384 and P-521, Ed25519, Ed448 and the
+  security key types of OpenSSH, all listed as signature keys;
+- OpenSSH certificates, by the type of their key. The size of an RSA key
+  in a certificate is not read.
+
+A line is read as a key only when the type it names is the type inside the
+key, so a line that merely mentions `ssh-rsa` is not a place.
+
+What it skips: encrypted PKCS #8 private keys, whose algorithm is not
+visible, PKCS #12 files, and keys of algorithms it does not know. The key
+size of the issuer of a certificate is not in the certificate, so its
+signature is listed as `RSA` or `ECDSA` without one.
 
 ### CycloneDX bill of materials
 
