@@ -156,26 +156,22 @@ void main() {
       }
     });
 
-    test(
-      'knows every name that the local OpenSSH lists',
-      () {
-        final result = Process.runSync('ssh', ['-G', 'example.invalid']);
-        final text = result.stdout as String;
-        final listed = <String>{};
-        for (final line in text.split('\n')) {
-          final parts = line.split(' ');
-          if (parts.length == 2 && _listKeywords.contains(parts[0])) {
-            listed.addAll(parts[1].split(','));
-          }
+    test('knows every name that the local OpenSSH lists', () {
+      final result = Process.runSync('ssh', ['-G', 'example.invalid']);
+      final text = result.stdout as String;
+      final listed = <String>{};
+      for (final line in text.split('\n')) {
+        final parts = line.split(' ');
+        if (parts.length == 2 && _listKeywords.contains(parts[0])) {
+          listed.addAll(parts[1].split(','));
         }
-        expect(listed, isNotEmpty);
-        final read = {
-          for (final sighting in scanSshConfig('config', text)) sighting.match,
-        };
-        expect(listed.difference(read), isEmpty);
-      },
-      skip: _hasSsh() ? null : 'needs the ssh command line tool',
-    );
+      }
+      expect(listed, isNotEmpty);
+      final read = {
+        for (final sighting in scanSshConfig('config', text)) sighting.match,
+      };
+      expect(listed.difference(read), isEmpty);
+    }, skip: _hasSsh() ? null : 'needs the ssh command line tool');
   });
 
   group('isSshConfigPath', () {
