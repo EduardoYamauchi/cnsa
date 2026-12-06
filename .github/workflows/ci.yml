@@ -113,6 +113,18 @@ jobs:
           elif [ "$status" -ne 0 ]; then
             exit "$status"
           fi
+      # Risk R-17 of doc/SECURITY_REVIEW.md: GHASH multiplication on an
+      # all-zero block, with a null case and a fixed case, next to a
+      # candidate without integer multiplications. Same rules as above.
+      - name: Take GHASH multiplication apart
+        run: |
+          status=0
+          ./timing_check --diagnose-ghash || status=$?
+          if [ "$status" -eq 1 ]; then
+            echo "::warning title=GHASH diagnosis::GHASH multiplication of the package was flagged on this shared runner. See risk R-17 and the summary of the run."
+          elif [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
 
   test:
     name: Test (Dart ${{ matrix.sdk }})
