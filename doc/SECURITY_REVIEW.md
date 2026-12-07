@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-06, for version 1.3.0.
+Last updated: 2026-12-07, for version 1.4.0.
 
 ## What was checked
 
@@ -199,8 +199,9 @@ means. A case is flagged at |t| of 4.5 or more.
 
 Results of three consecutive runs on 2026-12-03, ahead-of-time build, Dart
 3.12.0, Apple M2 Max, macOS 27.2.1, with the tool as it is after 1.0.0. The
-column shows the largest |t| of the three runs. The ten runs for 1.3.0 are
-under [Ten runs for 1.3.0](#ten-runs-for-130).
+column shows the largest |t| of the three runs. The ten runs for 1.3.0 and
+1.4.0 are under [Ten runs for 1.3.0](#ten-runs-for-130) and
+[Ten runs for 1.4.0](#ten-runs-for-140).
 
 | Case | Classes | Largest \|t\| | Verdict |
 | --- | --- | --- | --- |
@@ -319,8 +320,26 @@ programs were open on the machine, with a load average between 1.2 and
 Why the comparison goes over the threshold on this machine and did not on
 2026-12-03 is not known. Both tools measured it with the same code, so the
 change between 1.2.0 and 1.3.0 is not a likely cause, but that is a
-reading of seven and ten runs, not a result. The chart in the README shows
-all ten runs of 1.3.0.
+reading of seven and ten runs, not a result.
+
+#### Ten runs for 1.4.0
+
+On 2026-12-07, between 04:02 and 04:21, the tool of 1.4.0 ran ten times
+on the same machine, with the same compiler. The tool and the code it
+measures are those of 1.3.0: 1.4.0 changes the audit command and the
+minimum SDK. Other programs were open, Discord among them, with a load
+average between 1.4 and 2.2. One case went over 4.5.
+
+| Case | Runs over 4.5 | Largest \|t\| | Difference in that run |
+| --- | --- | --- | --- |
+| ML-KEM reduction modulo q | 1 of 10 | 20.49 | -0.067% |
+
+That was the first run. In the other nine the case stayed under |t| of
+2.3. The other 21 cases stayed under 4.5 in all ten runs. The
+constant-time comparison, over 4.5 in five of the ten runs for 1.3.0,
+went no higher than 2.13. Why a case goes over the threshold in one
+session and not in another is not known. The chart in the README shows
+all ten runs of 1.4.0.
 
 ### R-04 Key material cannot be erased from memory
 

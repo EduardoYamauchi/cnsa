@@ -741,7 +741,7 @@ it is not sufficient.
 
 These are facts you can check. Each one links to its evidence.
 
-![Summary card for 1.3.0. Checked: 1,422 NIST ACVP cases, 1,566 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 22 operations, decoders fuzzed with 40,000 inputs, 17 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
+![Summary card for 1.4.0. Checked: 1,422 NIST ACVP cases, 1,566 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 22 operations, decoders fuzzed with 40,000 inputs, 17 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
 
 | Signal | What it means | Evidence |
 | --- | --- | --- |
@@ -749,7 +749,7 @@ These are facts you can check. Each one links to its evidence.
 | NIST CAVP vectors | All 750 AES-256-GCM cases with a 96-bit nonce and a 128-bit tag pass | [`test/cavp`](test/cavp), run on every commit |
 | Project Wycheproof | All 1566 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
 | Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
-| Timing measurement | A statistical test in the style of dudect, run ten times for 1.3.0 on 22 operations on an Apple M2 Max. Tag comparison went over the threshold in 5 runs, three other cases in 1 run each, and the tool of 1.2.0 flagged tag comparison too in the same session. ML-DSA key generation varies with the seed, as FIPS 204 specifies. On Linux x64 runners one of them, PEM decoding of a private key, was flagged with the Base64 decoder of 1.0.0. With the decoder of 1.1.0 it was flagged once in 35 measurements, and again on an Intel Xeon 8370C runner on 2026-12-06, where the Base64 decoder alone was not flagged | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
+| Timing measurement | A statistical test in the style of dudect, run ten times for 1.4.0 on 22 operations on an Apple M2 Max. ML-KEM reduction modulo q went over the threshold in 1 run. In the ten runs for 1.3.0 tag comparison went over it in 5 runs and three other cases in 1 run each. ML-DSA key generation varies with the seed, as FIPS 204 specifies. On Linux x64 runners one of them, PEM decoding of a private key, was flagged with the Base64 decoder of 1.0.0. With the decoder of 1.1.0 it was flagged once in 35 measurements, and again on an Intel Xeon 8370C runner on 2026-12-06, where the Base64 decoder alone was not flagged | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
 | Fuzzing | About 40,000 damaged inputs reach the decoders on every commit, and none gets an undocumented reaction | [`test/fuzz`](test/fuzz), [Fuzzing](doc/SECURITY_REVIEW.md#fuzzing) |
 | Phones | A Flutter app runs 25 checks on an iOS simulator and an Android emulator, the self-test of the package among them. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
@@ -790,14 +790,14 @@ the style of [dudect](https://eprint.iacr.org/2016/1123). It times an
 operation on two classes of input that differ only in secret data and
 compares the two with Welch's t-test.
 
-![Dot plot of the t statistic of the timing check, ten runs per case for 1.3.0. Most of the 22 secret-dependent cases stay below the threshold of 4.5. Tag comparison is above it in 5 of 10 runs, ML-KEM decryption and two arithmetic cases in 1 run each. The sampling of the ML-DSA secret vectors is between 10 and 140. The control with an early exit is above 2000.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/timing-dark.png)
+![Dot plot of the t statistic of the timing check, ten runs per case for 1.4.0. 21 of the 22 secret-dependent cases stay below the threshold of 4.5 in every run. One arithmetic case, ML-KEM reduction modulo q, is above it in 1 of 10 runs, at 20.49. The sampling of the ML-DSA secret vectors is between 7 and 230. The control with an early exit is above 2000.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/timing-dark.png)
 
 | Operation | Classes | Result |
 | --- | --- | --- |
 | ML-KEM-1024 decapsulate | valid against tampered ciphertext | no difference found |
-| ML-KEM-1024 decryption | one fixed key against random keys | over 4.5 in 1 of 10 runs, \|t\| 4.93 |
+| ML-KEM-1024 decryption | one fixed key against random keys | no difference found |
 | ML-KEM-1024 encryption | one fixed noise seed or message against random ones | no difference found |
-| ML-KEM and ML-DSA reduction, NTT and rounding | zero or small against random | over 4.5 in 2 of 50 measurements, \|t\| 4.90 and 4.89 |
+| ML-KEM and ML-DSA reduction, NTT and rounding | zero or small against random | over 4.5 in 1 of 50 measurements, \|t\| 20.49 |
 | ML-DSA-87 public key from the secret vectors | one fixed key against random keys | no difference found |
 | ML-DSA-87 signing attempt | one fixed key or mask against random ones | no difference found |
 | SHA-512 and SHAKE256 | zero against random data | no difference found |
@@ -805,25 +805,25 @@ compares the two with Welch's t-test.
 | AES-256 encryption and key expansion | zero against random | no difference found |
 | GHASH multiplication | zero against random | no difference found |
 | HMAC-SHA-384 and HKDF-SHA-384 | zero against random key or secret | no difference found |
-| Tag comparison | first byte wrong against last byte wrong | over 4.5 in 5 of 10 runs, largest \|t\| 11.51 |
+| Tag comparison | first byte wrong against last byte wrong | no difference found |
 | ML-DSA-87 sampling of the secret vectors | one fixed seed against random seeds | differs, as FIPS 204 specifies |
 | Control: comparison with early exit | same classes | flagged, as it must be |
 
-That was an ahead-of-time build of 1.3.0 with Dart 3.12 on an Apple M2 Max,
-ten runs on 2026-12-06. The threshold is |t| = 4.5, the one dudect uses.
-18 of the 22 cases whose classes differ only in secret data stayed under
-it in every run. Tag comparison went over it in 5 runs, with differences
-of 0.006% to 0.013%, and three other cases in one run each. The tool of
-1.2.0, which measures the same code, went over it on tag comparison too,
-once in seven runs of the same session. In the 38 CI jobs of that day tag
-comparison stayed under |t| = 2.63. Why this happens on this machine is
-not known.
-[Ten runs for 1.3.0](doc/SECURITY_REVIEW.md#ten-runs-for-130) has the
-numbers. The control was far above the threshold in every run.
+That was an ahead-of-time build of 1.4.0 with Dart 3.12 on an Apple M2 Max,
+ten runs on 2026-12-07. The threshold is |t| = 4.5, the one dudect uses.
+21 of the 22 cases whose classes differ only in secret data stayed under
+it in every run. ML-KEM reduction modulo q went over it once, in the first
+run, with |t| of 20.49 and a difference of 0.067%, and stayed under 2.3 in
+the other nine. Tag comparison, over it in 5 of the 10 runs for 1.3.0,
+stayed under 2.2. The code these cases measure has not changed since
+1.2.0. Why the results differ from one session to the next is not known.
+[Ten runs for 1.4.0](doc/SECURITY_REVIEW.md#ten-runs-for-140) has the
+numbers, next to the runs for 1.3.0. The control was far above the
+threshold in every run.
 
 One case differs and is expected to. FIPS 204 samples the secret vectors of
 an ML-DSA key by rejection, so the time of key generation depends on how
-many candidates the seed made it discard: about 1% to 11% between one seed
+many candidates the seed made it discard: about 1% to 20% between one seed
 and the average in these runs. The package follows the standard here.
 [R-14](doc/SECURITY_REVIEW.md#r-14-key-generation-time-depends-on-the-seed)
 says what that reveals as far as we can tell, and what is not confirmed.
@@ -962,25 +962,25 @@ failed under Node 26, so anything that needs randomness does not work there.
 ## Speed
 
 Measured on an Apple M2 Max with macOS 27.2.1 and Dart 3.12.0, compiled
-ahead of time, on 2026-12-06 for 1.3.0. Each operation is timed call by
+ahead of time, on 2026-12-07 for 1.4.0. Each operation is timed call by
 call for about one second. Lower is better.
 
-![Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle, measured for 1.3.0.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/speed-dark.png)
+![Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle, measured for 1.4.0.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/speed-dark.png)
 
 | Operation | Median | 5th to 95th percentile |
 | --- | --- | --- |
-| ML-KEM-1024 key generation | 0.49 ms | 0.48 to 0.53 ms |
-| ML-KEM-1024 encapsulate | 0.50 ms | 0.49 to 0.54 ms |
-| ML-KEM-1024 decapsulate | 0.60 ms | 0.58 to 0.64 ms |
-| ML-DSA-87 key generation | 2.24 ms | 2.17 to 2.33 ms |
-| ML-DSA-87 sign | 3.50 ms | 2.56 to 7.57 ms |
-| ML-DSA-87 verify | 2.25 ms | 2.19 to 2.34 ms |
-| LMS verify, SHA-256/192, H5, W8 | 2.22 ms | 2.19 to 2.26 ms |
-| AES-256-GCM seal, 1 MiB | 56.0 ms | 55.9 to 56.8 ms |
-| AES-256-GCM open, 1 MiB | 56.1 ms | 56.0 to 56.1 ms |
-| SHA-384, 1 MiB | 11.37 ms | 11.35 to 11.41 ms |
-| SHA-512, 1 MiB | 11.37 ms | 11.35 to 11.45 ms |
-| ML-KEM-1024 private key from PEM | 0.47 ms | 0.47 to 0.51 ms |
+| ML-KEM-1024 key generation | 0.47 ms | 0.47 to 0.50 ms |
+| ML-KEM-1024 encapsulate | 0.49 ms | 0.49 to 0.55 ms |
+| ML-KEM-1024 decapsulate | 0.58 ms | 0.58 to 0.66 ms |
+| ML-DSA-87 key generation | 2.16 ms | 2.13 to 2.20 ms |
+| ML-DSA-87 sign | 3.52 ms | 2.52 to 7.45 ms |
+| ML-DSA-87 verify | 2.16 ms | 2.16 to 2.20 ms |
+| LMS verify, SHA-256/192, H5, W8 | 2.20 ms | 2.19 to 2.23 ms |
+| AES-256-GCM seal, 1 MiB | 56.0 ms | 56.0 to 56.4 ms |
+| AES-256-GCM open, 1 MiB | 56.1 ms | 55.9 to 56.4 ms |
+| SHA-384, 1 MiB | 11.39 ms | 11.35 to 11.64 ms |
+| SHA-512, 1 MiB | 11.39 ms | 11.35 to 11.74 ms |
+| ML-KEM-1024 private key from PEM | 0.47 ms | 0.47 to 0.54 ms |
 
 ML-DSA signing has a wide spread because the algorithm retries until a
 candidate signature is safe to publish.
@@ -996,19 +996,19 @@ same machine and compiler. See [`benchmark/baseline`](benchmark/baseline).
 
 | Job | CNSA 2.0, this package | CNSA 1.0, pointycastle |
 | --- | --- | --- |
-| Key establishment, sender | ML-KEM-1024 encapsulate, 0.50 ms | ECDH P-384 shared secret, 8.99 ms |
-| Key generation | ML-KEM-1024, 0.49 ms | P-384, 8.70 ms. RSA-3072, 560 ms |
-| Sign | ML-DSA-87, 3.50 ms | ECDSA P-384, 8.88 ms. RSA-3072, 3.80 ms |
-| Verify | ML-DSA-87, 2.25 ms | ECDSA P-384, 13.09 ms. RSA-3072, 0.27 ms |
+| Key establishment, sender | ML-KEM-1024 encapsulate, 0.49 ms | ECDH P-384 shared secret, 9.05 ms |
+| Key generation | ML-KEM-1024, 0.47 ms | P-384, 8.69 ms. RSA-3072, 588 ms |
+| Sign | ML-DSA-87, 3.52 ms | ECDSA P-384, 8.84 ms. RSA-3072, 3.78 ms |
+| Verify | ML-DSA-87, 2.16 ms | ECDSA P-384, 13.46 ms. RSA-3072, 0.27 ms |
 
 RSA key generation searches for random primes, so its time varies a lot
-from one key to the next: 249 to 1,077 ms between the 5th and 95th
+from one key to the next: 230 to 1,249 ms between the 5th and 95th
 percentile.
 
 A native library is much faster than either. OpenSSL 3.6.5 on the same
-machine takes 0.028 ms to encapsulate with ML-KEM-1024 and 0.64 ms to sign
-with ML-DSA-87, between 5 and 18 times faster than this package, and it
-encrypts 1 MiB with AES-256-GCM in about 0.13 ms. The AES here is bit-sliced
+machine takes 0.027 ms to encapsulate with ML-KEM-1024 and 0.59 ms to sign
+with ML-DSA-87, between 6 and 18 times faster than this package, and it
+encrypts 1 MiB with AES-256-GCM in about 0.12 ms. The AES here is bit-sliced
 to avoid secret table lookups, which costs speed. If you encrypt large
 amounts of data, measure first.
 

@@ -44,11 +44,11 @@ THEMES = {
 SANS = "Inter, 'SF Pro Text', -apple-system, 'Helvetica Neue', Arial, sans-serif"
 MONO = "'JetBrains Mono', 'SF Mono', Menlo, monospace"
 
-MACHINE = "Apple M2 Max · macOS 27.2.1 · Dart 3.12.0, compiled ahead of time · 2026-12-06"
+MACHINE = "Apple M2 Max · macOS 27.2.1 · Dart 3.12.0, compiled ahead of time · 2026-12-07"
 
 # Every chart holds the numbers of this release. Before a release tag all
 # four are measured and drawn again for the version being tagged.
-RELEASE = "cnsa 1.3.0"
+RELEASE = "cnsa 1.4.0"
 CURRENT = RELEASE
 EVIDENCE_VERSION = RELEASE
 METHOD = f"{MACHINE} · {RELEASE}"
@@ -154,29 +154,29 @@ def dot_rows(groups, scale, y_top, row_h, gap, label_x, value_fmt):
 
 SPEED = [
     ("Key generation", [
-        ("ML-KEM-1024", "s1", 0.489, 0.476, 0.532),
-        ("P-384", "s2", 8.70, 8.60, 9.75),
-        ("RSA-3072", "s3", 560.0, 249.0, 1077.0),
+        ("ML-KEM-1024", "s1", 0.475, 0.474, 0.499),
+        ("P-384", "s2", 8.69, 8.59, 8.88),
+        ("RSA-3072", "s3", 588.0, 230.0, 1249.0),
     ]),
     ("Key establishment, sender", [
-        ("ML-KEM-1024 encapsulate", "s1", 0.499, 0.485, 0.540),
-        ("ECDH P-384", "s2", 8.99, 8.95, 9.03),
-        ("RSA-3072 OAEP encrypt", "s3", 0.298, 0.291, 0.327),
+        ("ML-KEM-1024 encapsulate", "s1", 0.486, 0.485, 0.554),
+        ("ECDH P-384", "s2", 9.05, 9.01, 9.13),
+        ("RSA-3072 OAEP encrypt", "s3", 0.298, 0.294, 0.317),
     ]),
     ("Key establishment, receiver", [
-        ("ML-KEM-1024 decapsulate", "s1", 0.600, 0.580, 0.643),
-        ("ECDH P-384", "s2", 8.99, 8.95, 9.03),
-        ("RSA-3072 OAEP decrypt", "s3", 3.82, 3.81, 3.86),
+        ("ML-KEM-1024 decapsulate", "s1", 0.580, 0.579, 0.664),
+        ("ECDH P-384", "s2", 9.05, 9.01, 9.13),
+        ("RSA-3072 OAEP decrypt", "s3", 3.82, 3.80, 3.99),
     ]),
     ("Sign", [
-        ("ML-DSA-87", "s1", 3.50, 2.56, 7.57),
-        ("ECDSA P-384", "s2", 8.88, 8.76, 8.97),
-        ("RSA-3072", "s3", 3.80, 3.78, 3.82),
+        ("ML-DSA-87", "s1", 3.52, 2.52, 7.45),
+        ("ECDSA P-384", "s2", 8.84, 8.74, 8.98),
+        ("RSA-3072", "s3", 3.78, 3.76, 3.82),
     ]),
     ("Verify", [
-        ("ML-DSA-87", "s1", 2.25, 2.19, 2.34),
-        ("ECDSA P-384", "s2", 13.09, 13.07, 13.15),
-        ("RSA-3072", "s3", 0.265, 0.258, 0.293),
+        ("ML-DSA-87", "s1", 2.16, 2.16, 2.20),
+        ("ECDSA P-384", "s2", 13.46, 13.42, 13.60),
+        ("RSA-3072", "s3", 0.265, 0.262, 0.281),
     ]),
 ]
 
@@ -265,20 +265,20 @@ def sizes():
 # cases lists the ten runs of each one after the other.
 
 TIMING = [
-    ("ML-KEM-1024 decapsulate", "valid against tampered ciphertext", "secret", [0.77, 2.20, 0.74, 1.94, 1.82, 1.02, 2.19, 0.21, 1.38, 0.96]),
-    ("ML-KEM-1024 decryption", "one fixed key against random keys", "secret", [4.93, 0.54, 0.84, 0.44, 1.88, 0.67, 0.34, 0.72, 0.21, 0.73]),
-    ("ML-KEM-1024 encryption", "secret noise seed and secret message, fixed against random", "secret", [0.65, 0.43, 1.58, 0.03, 0.23, 1.24, 0.07, 1.37, 0.20, 0.35, 0.66, 0.53, 0.32, 0.26, 0.34, 1.16, 0.18, 0.95, 1.19, 1.26]),
-    ("ML-KEM and ML-DSA arithmetic", "reduction, NTT and rounding, zero or small against random", "secret", [2.86, 0.57, 1.97, 1.22, 0.64, 2.33, 1.06, 2.55, 0.04, 1.65, 0.03, 1.27, 0.11, 0.92, 0.16, 1.73, 0.49, 0.67, 1.01, 0.19, 1.42, 0.55, 0.37, 0.56, 0.83, 1.49, 0.79, 0.59, 0.27, 0.39, 4.89, 4.17, 0.31, 4.19, 1.48, 0.36, 1.31, 0.25, 0.79, 0.33, 3.19, 4.01, 1.40, 4.90, 0.68, 0.67, 1.84, 0.32, 1.04, 1.63]),
-    ("ML-DSA-87 public key from the secrets", "one fixed key against random keys", "secret", [1.01, 1.23, 0.69, 0.59, 0.13, 1.81, 0.95, 0.99, 0.14, 0.10]),
-    ("ML-DSA-87 signing attempt", "secret key and secret mask, fixed against random", "secret", [0.88, 0.36, 0.84, 0.24, 0.29, 0.70, 0.40, 0.41, 0.30, 0.40, 0.60, 2.65, 0.82, 0.40, 1.03, 0.99, 1.06, 2.04, 1.36, 1.45]),
-    ("SHA-512 and SHAKE256", "zero against random data", "secret", [1.71, 1.01, 0.41, 1.01, 0.66, 0.34, 0.44, 0.84, 1.84, 1.23, 1.01, 0.56, 0.73, 0.01, 0.02, 0.38, 0.53, 1.82, 0.10, 0.92]),
-    ("PEM private key", "decoding and encoding, zero against random keys", "secret", [1.00, 0.05, 1.51, 0.82, 1.26, 0.61, 0.23, 1.48, 0.49, 0.61, 0.82, 0.52, 0.68, 1.28, 0.09, 0.70, 1.04, 0.05, 1.23, 0.70]),
-    ("AES-256 encryption and key expansion", "zero against random", "secret", [1.34, 1.07, 0.32, 0.68, 0.56, 1.08, 0.55, 0.80, 0.95, 0.67, 0.24, 1.09, 0.73, 0.04, 1.78, 1.05, 0.09, 0.26, 0.57, 0.77]),
-    ("GHASH multiplication", "zero against random blocks", "secret", [1.43, 0.34, 1.45, 0.17, 0.99, 0.74, 1.04, 0.36, 0.71, 1.41]),
-    ("HMAC-SHA-384 and HKDF-SHA-384", "zero against random key or secret", "secret", [0.72, 0.75, 0.21, 0.74, 0.00, 0.31, 0.61, 0.45, 0.44, 1.03, 0.48, 1.60, 1.07, 0.77, 1.20, 1.42, 2.07, 1.40, 0.78, 0.69]),
-    ("Tag comparison", "first byte wrong against last byte wrong", "secret", [4.56, 1.36, 0.97, 4.84, 0.32, 5.85, 2.21, 11.51, 1.39, 4.71]),
-    ("ML-DSA-87 sampling of the secret vectors", "one fixed seed against random seeds", "design", [34.09, 127.72, 12.46, 133.43, 10.58, 35.63, 36.58, 64.12, 13.85, 113.53]),
-    ("Control: comparison with early exit", "same classes as tag comparison", "control", [3792.35, 29442.99, 2863.08, 4312.54, 4572.80, 2692.45, 2388.95, 2437.55, 2334.58, 2353.84]),
+    ("ML-KEM-1024 decapsulate", "valid against tampered ciphertext", "secret", [1.62, 1.38, 0.92, 0.72, 0.40, 0.13, 0.01, 0.51, 0.37, 1.39]),
+    ("ML-KEM-1024 decryption", "one fixed key against random keys", "secret", [1.25, 1.95, 0.27, 0.44, 0.25, 1.02, 1.06, 1.45, 0.83, 1.72]),
+    ("ML-KEM-1024 encryption", "secret noise seed and secret message, fixed against random", "secret", [0.37, 1.14, 1.59, 1.11, 0.36, 0.16, 0.67, 0.27, 1.10, 0.60, 0.94, 1.45, 0.61, 1.15, 0.98, 0.69, 1.02, 1.24, 0.19, 0.20]),
+    ("ML-KEM and ML-DSA arithmetic", "reduction, NTT and rounding, zero or small against random", "secret", [20.49, 1.06, 1.58, 0.41, 0.71, 0.69, 2.20, 0.68, 1.65, 0.49, 2.29, 0.47, 2.18, 1.40, 1.05, 0.23, 0.61, 0.61, 1.29, 0.40, 0.99, 0.15, 1.39, 0.78, 1.62, 0.47, 0.66, 1.43, 0.69, 1.76, 2.50, 0.30, 1.10, 0.34, 0.41, 2.07, 1.02, 0.42, 0.64, 0.57, 0.73, 2.89, 2.50, 0.21, 1.40, 1.19, 0.57, 0.68, 1.20, 1.36]),
+    ("ML-DSA-87 public key from the secrets", "one fixed key against random keys", "secret", [1.42, 0.21, 0.85, 0.75, 0.59, 1.60, 1.33, 1.20, 0.26, 2.26]),
+    ("ML-DSA-87 signing attempt", "secret key and secret mask, fixed against random", "secret", [0.89, 2.41, 0.59, 1.01, 0.43, 1.71, 1.45, 1.33, 0.09, 0.66, 1.08, 0.81, 2.19, 0.01, 0.49, 0.23, 0.29, 0.32, 2.17, 0.65]),
+    ("SHA-512 and SHAKE256", "zero against random data", "secret", [1.69, 0.57, 0.16, 1.19, 0.12, 0.32, 0.34, 0.03, 1.52, 0.21, 0.41, 0.32, 0.45, 0.45, 0.68, 0.13, 1.79, 0.77, 0.68, 1.01]),
+    ("PEM private key", "decoding and encoding, zero against random keys", "secret", [0.51, 0.10, 0.51, 0.24, 0.92, 0.36, 0.15, 0.07, 1.15, 1.09, 0.55, 2.21, 2.84, 0.29, 0.30, 0.69, 0.76, 0.88, 0.57, 1.00]),
+    ("AES-256 encryption and key expansion", "zero against random", "secret", [1.71, 0.54, 0.42, 2.00, 0.87, 0.11, 2.26, 1.39, 1.68, 0.45, 0.11, 0.97, 1.12, 0.53, 0.46, 2.98, 0.25, 1.29, 0.98, 1.29]),
+    ("GHASH multiplication", "zero against random blocks", "secret", [1.29, 1.06, 0.54, 0.44, 0.54, 1.02, 0.03, 0.45, 0.40, 0.45]),
+    ("HMAC-SHA-384 and HKDF-SHA-384", "zero against random key or secret", "secret", [1.33, 0.38, 0.53, 1.00, 0.61, 0.11, 1.22, 0.16, 0.31, 1.13, 0.64, 0.14, 0.72, 0.34, 0.97, 1.73, 0.61, 0.22, 0.98, 0.80]),
+    ("Tag comparison", "first byte wrong against last byte wrong", "secret", [1.86, 0.70, 0.88, 0.12, 1.87, 0.02, 1.65, 0.60, 2.13, 0.17]),
+    ("ML-DSA-87 sampling of the secret vectors", "one fixed seed against random seeds", "design", [32.93, 221.33, 122.44, 7.12, 57.95, 136.09, 55.87, 39.69, 89.16, 94.01]),
+    ("Control: comparison with early exit", "same classes as tag comparison", "control", [90718.04, 48865.22, 3344.59, 5154.22, 3067.14, 2955.08, 2433.92, 2441.35, 2527.39, 2418.97]),
 ]
 
 
@@ -408,7 +408,7 @@ def evidence():
         "What is verified, and what is not",
         "A pure Dart implementation of CNSA 2.0: ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384, SHA-512, HMAC, HKDF, LMS verification.",
         "\n".join(out),
-        f"{EVIDENCE_VERSION} · 2026-12-06 · evidence links in the README · not audited, not FIPS 140-3 validated",
+        f"{EVIDENCE_VERSION} · 2026-12-07 · evidence links in the README · not audited, not FIPS 140-3 validated",
         version=EVIDENCE_VERSION,
     )
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 Features:
 
@@ -14,6 +14,15 @@ Compatibility:
 
 - The minimum Dart SDK is now 3.10.0, and CI tests 3.10.0 next to the
   current stable SDK. Projects on Dart 3.9 keep resolving to 1.3.0.
+
+Documentation:
+
+- Speed, timing and the charts in the README are measured again for
+  1.4.0, with ten runs of the timing check. ML-KEM reduction modulo q went
+  over the threshold in 1 of the 10 runs. See "Ten runs for 1.4.0" in
+  `doc/SECURITY_REVIEW.md`.
+- The Flutter check expects the 26 checks of the self-test, and passes on
+  the iOS simulator and the Android emulator.
 
 ## 1.3.0
 
