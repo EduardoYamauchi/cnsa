@@ -125,6 +125,36 @@ void main() {
       expect(result.stdout, contains('etc/ssh/sshd_config:2:19  ssh-ed25519'));
     });
 
+    test('reads the groups and signature schemes of TLS servers', () {
+      write(
+        'etc/nginx/nginx.conf',
+        'http {\n'
+            '  ssl_ecdh_curve SecP384r1MLKEM1024:X25519;\n'
+            '}\n',
+      );
+      write(
+        'etc/haproxy/haproxy.cfg',
+        'global\n  ssl-default-bind-sigalgs mldsa87\n',
+      );
+
+      final plain = audit([project.path]);
+      expect(plain.exitCode, 0);
+      expect(plain.stdout, contains('in 0 files.'));
+
+      final result = audit(['--inventory', project.path]);
+      expect(result.exitCode, 0);
+      expect(
+        result.stdout,
+        contains('  ML-KEM-1024  1 place  part of CNSA 2.0\n'),
+      );
+      expect(result.stdout, contains('  X25519  1 place  outside CNSA 2.0\n'));
+      expect(
+        result.stdout,
+        contains('etc/nginx/nginx.conf:2:18  SecP384r1MLKEM1024'),
+      );
+      expect(result.stdout, contains('etc/haproxy/haproxy.cfg:2:28  mldsa87'));
+    });
+
     test('skips hidden directories, build output and other file types', () {
       write('.dart_tool/cache.dart', 'final d = md5;\n');
       write('build/out.dart', 'final d = md5;\n');

@@ -151,7 +151,9 @@ findings. It leaves out what an ignore comment silences. Keys of
 certificates and key files are in the inventory only: they are not
 findings and do not change the exit code. OpenSSH keys are read, in
 authorized_keys and known_hosts too, and so are the algorithm lists of
-sshd_config, ssh_config and the .conf files of their .d directories.
+sshd_config, ssh_config and the .conf files of their .d directories. In
+the configuration of nginx, Apache httpd, HAProxy and OpenSSL it reads the
+lists of TLS groups and signature schemes, not the cipher suites.
 Encrypted PKCS #8 private keys and PKCS #12 files are not read.''';
 
   /// The text printed for `--list-rules`.

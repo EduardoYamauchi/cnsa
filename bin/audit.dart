@@ -15,6 +15,7 @@ import 'package:cnsa/src/audit/rules.dart';
 import 'package:cnsa/src/audit/sarif.dart';
 import 'package:cnsa/src/audit/scanner.dart';
 import 'package:cnsa/src/audit/ssh_config.dart';
+import 'package:cnsa/src/audit/tls_config.dart';
 
 /// Directories that never hold source worth auditing.
 const _skippedDirectories = {'build', 'node_modules', 'Pods'};
@@ -82,6 +83,16 @@ void main(List<String> arguments) {
       }
       continue;
     }
+    if (wantsInventory && isTlsConfigPath(file.path)) {
+      try {
+        sightings.addAll(
+          scanTlsConfig(_displayPath(file.path), file.readAsStringSync()),
+        );
+      } on FileSystemException {
+        // Not readable as text. There is nothing to record from it.
+      }
+      continue;
+    }
     final String content;
     try {
       content = file.readAsStringSync();
@@ -126,7 +137,8 @@ void main(List<String> arguments) {
 
 /// Adds every `.dart` file and every `pubspec.yaml` under [directory] to
 /// [files], skipping hidden directories and build output. With [keyFiles]
-/// it adds the certificates, key files and OpenSSH configuration files too.
+/// it adds the certificates, key files, OpenSSH configuration files and TLS
+/// configuration files too.
 void _collectFiles(
   Directory directory,
   List<File> files, {
@@ -141,7 +153,9 @@ void _collectFiles(
         (name.endsWith('.dart') ||
             name == pubspecFileName ||
             (keyFiles &&
-                (isKeyFileName(name) || isSshConfigPath(entity.path))))) {
+                (isKeyFileName(name) ||
+                    isSshConfigPath(entity.path) ||
+                    isTlsConfigPath(entity.path))))) {
       files.add(entity);
     }
   }

@@ -5,7 +5,7 @@ independent audit. Its purpose is to say plainly what was checked, what is
 known to be weak and what is planned, so that a reviewer can start from the
 real picture.
 
-Last updated: 2026-12-07, for version 1.4.0.
+Last updated: 2026-12-11, for version 1.5.0.
 
 ## What was checked
 
@@ -100,7 +100,7 @@ it applies.
 | --- | --- | --- | --- |
 | R-01 | Division by q on secret values | High | Fixed in 0.1.1 |
 | R-02 | Table lookups indexed by secrets in AES and GHASH | Medium | Fixed in 0.2.0 |
-| R-03 | No constant-time guarantee from the Dart runtime | Medium | Accepted, measured on one machine |
+| R-03 | No constant-time guarantee from the Dart runtime | Medium | Accepted, measured on one machine. The ML-KEM reduction went over the threshold in 8 of 10 runs for 1.5.0, open |
 | R-04 | Key material cannot be erased from memory | Medium | Accepted, documented |
 | R-05 | No independent review | High | Open |
 | R-06 | Nonce reuse in AES-GCM by the caller | High | Mitigated by API and documentation |
@@ -113,7 +113,7 @@ it applies.
 | R-13 | Not tested on physical phones | Low | Open |
 | R-14 | Key generation time depends on the seed | Low | Open, follows the standards |
 | R-15 | PEM decoding and encoding of a private key took a time that depended on the key on x64 | Low | Open, mechanism not identified |
-| R-16 | The inventory of the audit command sees names in the source and key files only | Medium | Open, documented. The advisory was read for 1.2.0 |
+| R-16 | The inventory of the audit command sees names in the source and key files only | Medium | Open, documented. The advisory was read for 1.2.0. OpenSSH configuration since 1.4.0, TLS server configuration since 1.5.0 |
 | R-17 | GHASH multiplication took a time that depended on the block on AMD EPYC processors | Low | Mitigated in 1.2.0, still measured |
 
 ### R-01 Division by q on secret values
@@ -201,7 +201,8 @@ Results of three consecutive runs on 2026-12-03, ahead-of-time build, Dart
 3.12.0, Apple M2 Max, macOS 27.2.1, with the tool as it is after 1.0.0. The
 column shows the largest |t| of the three runs. The ten runs for 1.3.0 and
 1.4.0 are under [Ten runs for 1.3.0](#ten-runs-for-130) and
-[Ten runs for 1.4.0](#ten-runs-for-140).
+[Ten runs for 1.4.0](#ten-runs-for-140), and those for 1.5.0 under
+[Ten runs for 1.5.0](#ten-runs-for-150).
 
 | Case | Classes | Largest \|t\| | Verdict |
 | --- | --- | --- | --- |
@@ -338,8 +339,44 @@ That was the first run. In the other nine the case stayed under |t| of
 2.3. The other 21 cases stayed under 4.5 in all ten runs. The
 constant-time comparison, over 4.5 in five of the ten runs for 1.3.0,
 went no higher than 2.13. Why a case goes over the threshold in one
-session and not in another is not known. The chart in the README shows
-all ten runs of 1.4.0.
+session and not in another is not known.
+
+#### Ten runs for 1.5.0
+
+On 2026-12-11, between 04:59 and 05:19, the tool of 1.5.0 ran ten times
+on the same machine, with the same compiler, right after one benchmark
+run. The tool and the code it measures are those of 1.4.0: 1.5.0 changes
+the audit command only. Other programs were open, with a load average
+between 1.3 and 1.9. Two cases went over 4.5.
+
+| Case | Runs over 4.5 | Values of t in those runs | Difference |
+| --- | --- | --- | --- |
+| ML-KEM reduction modulo q | 8 of 10 | -6.61, -21.85, -5.76, -19.94, -11.08, -23.65, -6.67, -7.43 | -0.058% to -0.131% |
+| ML-DSA high and low bits | 1 of 10 | 4.80 | 0.039% |
+
+The other two runs of the reduction gave -4.05 and -3.48. All ten values
+are negative: the all-zero class was faster every time. The other 20
+cases stayed under 3.39 in all ten runs. The control was far above the
+threshold in every run.
+
+- The reduction now goes over the threshold in most runs of one session,
+  where it went over in 1 of 10 for 1.4.0 and in none of the three runs
+  for 1.2.0. Its code has not changed since 1.2.0. The package `purepq`
+  has the same code for this reduction, and measured it on the same
+  machine the same morning: two of six runs over the threshold, each with
+  a difference of 0.042%.
+- We believe there is a small systematic difference in this measurement,
+  of the order of 0.1%. Its cause is not identified. The reduction has no
+  branch, no division and no table. The difference may come from the
+  function, from the loop of the test or from the processor. These are
+  hypotheses. None has been tested.
+- The cases that use the reduction inside the real operations
+  (decapsulation, decryption and encryption) stayed under 3.39 in every
+  run.
+
+This is an open finding. Until its cause is known, treat ML-KEM reduction
+modulo q as not shown to be free of timing variation on this machine. The
+chart in the README shows all ten runs of 1.5.0.
 
 ### R-04 Key material cannot be erased from memory
 
@@ -813,9 +850,10 @@ files. It does not see:
   of the systems in that list choose their algorithms;
 - encrypted PKCS #8 private keys, PKCS #12 files, and key files whose
   name is not one the audit reads. OpenSSH keys are read since 1.3.0,
-  and the algorithm lists of OpenSSH configuration files after 1.3.0, but
-  not the defaults that apply when a file lists nothing, nor the
-  configuration of TLS servers or IPsec;
+  the algorithm lists of OpenSSH configuration files since 1.4.0, and the
+  TLS groups and signature schemes of nginx, Apache httpd, HAProxy and
+  OpenSSL since 1.5.0, but not the defaults that apply when a file lists
+  nothing, the cipher suites of TLS, nor the configuration of IPsec;
 - native code, platform channels and the packages that dependencies bring
   in;
 - an RSA key size in the source that is not on the line that names RSA;

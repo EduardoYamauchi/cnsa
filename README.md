@@ -395,7 +395,7 @@ cnsa_audit lib
 | `[paths]` | Files or directories to check. Default: the current directory |
 | `--format=json` | Machine-readable output. Its first field, `schemaVersion`, changes when a field is removed or changes meaning |
 | `--fail-on=error` | Only broken algorithms fail the run. Also `note`, `warning` (default) and `never` |
-| `--inventory` | Add the list of public-key algorithms in use, see [below](#inventory-for-a-post-quantum-migration). It also reads certificates and key files. In JSON it is the field `inventory` |
+| `--inventory` | Add the list of public-key algorithms in use, see [below](#inventory-for-a-post-quantum-migration). It also reads certificates, key files, and the configuration of OpenSSH and of TLS servers. In JSON it is the field `inventory` |
 | `--format=cyclonedx` | Print that list alone, as a [CycloneDX bill of materials](#cyclonedx-bill-of-materials) |
 | `--format=sarif` | Print the findings as a [SARIF 2.1.0 log](#sarif-for-code-scanning), for code scanning |
 | `--list-rules` | Print every rule |
@@ -608,6 +608,48 @@ lists nothing and change from one version to the next. `sshd -T` and
 `ssh -G host` print the lists a server or a client really uses; save that
 output as `sshd_config` or `ssh_config` and the audit reads it too.
 
+#### TLS server configuration files
+
+Since 1.5.0, with `--inventory` the audit also reads the TLS settings of
+web servers and of OpenSSL: `nginx.conf`, `httpd.conf`, `apache2.conf`,
+`ssl.conf`, `haproxy.cfg`, `openssl.cnf` and other `.cnf` files whose name
+starts with `openssl`, and the `.conf` files under a directory named
+`nginx`, `apache2`, `httpd`, `haproxy`, `conf.d`, `sites-available`,
+`sites-enabled`, `conf-available`, `conf-enabled`, `mods-available` or
+`mods-enabled`. It records each group of key establishment and each
+signature scheme these settings list, at the column of the name:
+
+| Program | Settings read |
+| --- | --- |
+| nginx | `ssl_ecdh_curve`, and `Groups`, `Curves` and `SignatureAlgorithms` in `ssl_conf_command`, also with a prefix such as `proxy_` |
+| Apache httpd | `Groups`, `Curves` and `SignatureAlgorithms` in `SSLOpenSSLConfCmd` |
+| HAProxy | `ssl-default-bind-curves`, `ssl-default-server-curves`, the `sigalgs` and `client-sigalgs` siblings, and `curves`, `sigalgs` and `client-sigalgs` on `bind`, `server` and `default-server` lines |
+| OpenSSL | `Groups`, `Curves`, `SignatureAlgorithms`, `ClientSignatureAlgorithms`, `SigAlgs` and `ClientSigAlgs` |
+
+```text
+Key establishment
+  ML-KEM-1024  1 place  part of CNSA 2.0
+    etc/nginx/nginx.conf:12:20  SecP384r1MLKEM1024
+  ML-KEM-768  1 place  outside CNSA 2.0
+    etc/nginx/nginx.conf:12:39  X25519MLKEM768
+```
+
+It knows the NIST curves under their TLS and OpenSSL names, X25519, X448,
+the finite field groups of RFC 7919, ML-KEM alone and in the hybrids
+`X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, the draft
+hybrid `X25519Kyber768Draft00`, and as signatures ECDSA, RSA, DSA, Ed25519,
+Ed448 and ML-DSA. A hybrid gives one place for each of its two algorithms,
+as in OpenSSH. A name after `-` is removed from a list and not reported.
+The markers `?` and `*` of OpenSSL 3.5 are skipped, and so are the names it
+does not know.
+
+What it does not read: the cipher suites, whose key exchange in TLS 1.2
+names no curve, the certificates a setting points to (list them with the
+rest of the project for the audit to read them), and the defaults of each
+program, which apply when a file lists no group. They change from one
+version to the next, so a server whose file lists nothing is not in the
+inventory.
+
 ### CycloneDX bill of materials
 
 `--format=cyclonedx` prints the inventory as a
@@ -675,7 +717,7 @@ What the advisory says, and what each rule makes of it:
 
 | Rule | In the advisory | Decided by this package |
 | --- | --- | --- |
-| `--inventory` | Action 1: "Record which algorithms each system uses for key establishment, signatures, and certificates" | The advisory means systems: TLS, IPsec, SSH, PKI and certificates, code signing, Wi-Fi and identity credentials. The audit reads one code base: names in the source, and since 1.2.0 the keys of certificates and key files in the formats [listed above](#certificates-and-key-files) |
+| `--inventory` | Action 1: "Record which algorithms each system uses for key establishment, signatures, and certificates" | The advisory means systems: TLS, IPsec, SSH, PKI and certificates, code signing, Wi-Fi and identity credentials. The audit reads one code base: names in the source, since 1.2.0 the keys of certificates and key files in the formats [listed above](#certificates-and-key-files), since 1.4.0 the configuration of OpenSSH and since 1.5.0 that of TLS servers |
 | `dsa` | Action 1 lists DSA | Which spellings count |
 | `other-curve` | Action 1: elliptic curves other than P-384 or P-521 for ECDH or ECDSA | The advisory names no curve to report. The rule reports every named curve other than those two, Curve25519 and Curve448 included. The CNSA 1.0 table of the appendix lists P-384 only. The rule follows action 1 and leaves P-521 to the `elliptic-curve` rule |
 | `eddsa` | Action 1 lists EdDSA | Ed25519 and Ed448 are reported as EdDSA |
@@ -741,7 +783,7 @@ it is not sufficient.
 
 These are facts you can check. Each one links to its evidence.
 
-![Summary card for 1.4.0. Checked: 1,422 NIST ACVP cases, 1,566 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 22 operations, decoders fuzzed with 40,000 inputs, 17 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
+![Summary card for 1.5.0. Checked: 1,422 NIST ACVP cases, 1,566 Wycheproof cases, 99.8% line coverage, 0 runtime dependencies, OpenSSL interoperability, timing measured on 22 operations, decoders fuzzed with 40,000 inputs, 17 risks tracked. Not yet: independent audit, FIPS 140-3 validation, a physical phone, other processors, a second maintainer.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/evidence-dark.png)
 
 | Signal | What it means | Evidence |
 | --- | --- | --- |
@@ -749,7 +791,7 @@ These are facts you can check. Each one links to its evidence.
 | NIST CAVP vectors | All 750 AES-256-GCM cases with a 96-bit nonce and a 128-bit tag pass | [`test/cavp`](test/cavp), run on every commit |
 | Project Wycheproof | All 1566 cases pass. They are written to catch edge cases: malformed keys, forged tags, out-of-range values | [`test/wycheproof`](test/wycheproof), run on every commit |
 | Independent implementation | Keys, key files, ciphertexts and signatures work with OpenSSL 3.6 in both directions | [`test/interop`](test/interop) |
-| Timing measurement | A statistical test in the style of dudect, run ten times for 1.4.0 on 22 operations on an Apple M2 Max. ML-KEM reduction modulo q went over the threshold in 1 run. In the ten runs for 1.3.0 tag comparison went over it in 5 runs and three other cases in 1 run each. ML-DSA key generation varies with the seed, as FIPS 204 specifies. On Linux x64 runners one of them, PEM decoding of a private key, was flagged with the Base64 decoder of 1.0.0. With the decoder of 1.1.0 it was flagged once in 35 measurements, and again on an Intel Xeon 8370C runner on 2026-12-06, where the Base64 decoder alone was not flagged | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
+| Timing measurement | A statistical test in the style of dudect, run ten times for 1.5.0 on 22 operations on an Apple M2 Max. ML-KEM reduction modulo q went over the threshold in 8 runs, and ML-DSA high and low bits in 1. In the ten runs for 1.4.0 the reduction went over it in 1 run. In the ten runs for 1.3.0 tag comparison went over it in 5 runs and three other cases in 1 run each. ML-DSA key generation varies with the seed, as FIPS 204 specifies. On Linux x64 runners one of them, PEM decoding of a private key, was flagged with the Base64 decoder of 1.0.0. With the decoder of 1.1.0 it was flagged once in 35 measurements, and again on an Intel Xeon 8370C runner on 2026-12-06, where the Base64 decoder alone was not flagged | [`tool/timing_check.dart`](tool/timing_check.dart), [Constant-timeness](#constant-timeness) |
 | Fuzzing | About 40,000 damaged inputs reach the decoders on every commit, and none gets an undocumented reaction | [`test/fuzz`](test/fuzz), [Fuzzing](doc/SECURITY_REVIEW.md#fuzzing) |
 | Phones | A Flutter app runs 25 checks on an iOS simulator and an Android emulator, the self-test of the package among them. Both pass | [`tool/flutter_check`](tool/flutter_check) |
 | Line coverage | More than 99% of `lib/`. CI fails below 99% | [CI coverage job](https://github.com/EduardoYamauchi/cnsa/actions/workflows/ci.yml) |
@@ -790,14 +832,14 @@ the style of [dudect](https://eprint.iacr.org/2016/1123). It times an
 operation on two classes of input that differ only in secret data and
 compares the two with Welch's t-test.
 
-![Dot plot of the t statistic of the timing check, ten runs per case for 1.4.0. 21 of the 22 secret-dependent cases stay below the threshold of 4.5 in every run. One arithmetic case, ML-KEM reduction modulo q, is above it in 1 of 10 runs, at 20.49. The sampling of the ML-DSA secret vectors is between 7 and 230. The control with an early exit is above 2000.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/timing-dark.png)
+![Dot plot of the t statistic of the timing check, ten runs per case for 1.5.0. 20 of the 22 secret-dependent cases stay below the threshold of 4.5 in every run. Two arithmetic cases go above it: ML-KEM reduction modulo q in 8 of 10 runs, up to 23.65, and ML-DSA high and low bits in 1, at 4.80. The sampling of the ML-DSA secret vectors is between 11 and 161. The control with an early exit is above 2000.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/timing-dark.png)
 
 | Operation | Classes | Result |
 | --- | --- | --- |
 | ML-KEM-1024 decapsulate | valid against tampered ciphertext | no difference found |
 | ML-KEM-1024 decryption | one fixed key against random keys | no difference found |
 | ML-KEM-1024 encryption | one fixed noise seed or message against random ones | no difference found |
-| ML-KEM and ML-DSA reduction, NTT and rounding | zero or small against random | over 4.5 in 1 of 50 measurements, \|t\| 20.49 |
+| ML-KEM and ML-DSA reduction, NTT and rounding | zero or small against random | over 4.5 in 9 of 50 measurements: the ML-KEM reduction in 8 of 10, up to \|t\| 23.65, open |
 | ML-DSA-87 public key from the secret vectors | one fixed key against random keys | no difference found |
 | ML-DSA-87 signing attempt | one fixed key or mask against random ones | no difference found |
 | SHA-512 and SHAKE256 | zero against random data | no difference found |
@@ -809,17 +851,19 @@ compares the two with Welch's t-test.
 | ML-DSA-87 sampling of the secret vectors | one fixed seed against random seeds | differs, as FIPS 204 specifies |
 | Control: comparison with early exit | same classes | flagged, as it must be |
 
-That was an ahead-of-time build of 1.4.0 with Dart 3.12 on an Apple M2 Max,
-ten runs on 2026-12-07. The threshold is |t| = 4.5, the one dudect uses.
-21 of the 22 cases whose classes differ only in secret data stayed under
-it in every run. ML-KEM reduction modulo q went over it once, in the first
-run, with |t| of 20.49 and a difference of 0.067%, and stayed under 2.3 in
-the other nine. Tag comparison, over it in 5 of the 10 runs for 1.3.0,
-stayed under 2.2. The code these cases measure has not changed since
-1.2.0. Why the results differ from one session to the next is not known.
-[Ten runs for 1.4.0](doc/SECURITY_REVIEW.md#ten-runs-for-140) has the
-numbers, next to the runs for 1.3.0. The control was far above the
-threshold in every run.
+That was an ahead-of-time build of 1.5.0 with Dart 3.12 on an Apple M2 Max,
+ten runs on 2026-12-11. The threshold is |t| = 4.5, the one dudect uses.
+20 of the 22 cases whose classes differ only in secret data stayed under
+it in every run, at 3.39 or less. **ML-KEM reduction modulo q went over it
+in 8 of the 10 runs**, with |t| between 5.76 and 23.65 and a difference
+between 0.058% and 0.131%, the all-zero class always faster. For 1.4.0 it
+went over in 1 run of ten. ML-DSA high and low bits went over once, at
+4.80 with a difference of 0.039%. The code these cases measure has not
+changed since 1.2.0, so the reduction is an open finding that this
+session repeated, not a change of 1.5.0. Its cause is not identified.
+[Ten runs for 1.5.0](doc/SECURITY_REVIEW.md#ten-runs-for-150) has the
+numbers, next to the runs for 1.3.0 and 1.4.0. The control was far above
+the threshold in every run.
 
 One case differs and is expected to. FIPS 204 samples the secret vectors of
 an ML-DSA key by rejection, so the time of key generation depends on how
@@ -962,25 +1006,28 @@ failed under Node 26, so anything that needs randomness does not work there.
 ## Speed
 
 Measured on an Apple M2 Max with macOS 27.2.1 and Dart 3.12.0, compiled
-ahead of time, on 2026-12-07 for 1.4.0. Each operation is timed call by
-call for about one second. Lower is better.
+ahead of time, on 2026-12-11 for 1.5.0. Each operation is timed call by
+call for about one second. Lower is better. Other programs were open. The
+same code, measured for 1.4.0 on 2026-12-07, was 7% to 10% faster, and
+pointycastle was 3% to 8% slower now than then too, which points to the
+state of the machine rather than to the package.
 
-![Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle, measured for 1.4.0.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/speed-dark.png)
+![Dot plot of time per operation on a log scale, CNSA 2.0 in this package next to P-384 and RSA-3072 in pointycastle, measured for 1.5.0.](https://raw.githubusercontent.com/EduardoYamauchi/cnsa/main/doc/images/speed-dark.png)
 
 | Operation | Median | 5th to 95th percentile |
 | --- | --- | --- |
-| ML-KEM-1024 key generation | 0.47 ms | 0.47 to 0.50 ms |
-| ML-KEM-1024 encapsulate | 0.49 ms | 0.49 to 0.55 ms |
-| ML-KEM-1024 decapsulate | 0.58 ms | 0.58 to 0.66 ms |
-| ML-DSA-87 key generation | 2.16 ms | 2.13 to 2.20 ms |
-| ML-DSA-87 sign | 3.52 ms | 2.52 to 7.45 ms |
-| ML-DSA-87 verify | 2.16 ms | 2.16 to 2.20 ms |
-| LMS verify, SHA-256/192, H5, W8 | 2.20 ms | 2.19 to 2.23 ms |
-| AES-256-GCM seal, 1 MiB | 56.0 ms | 56.0 to 56.4 ms |
-| AES-256-GCM open, 1 MiB | 56.1 ms | 55.9 to 56.4 ms |
-| SHA-384, 1 MiB | 11.39 ms | 11.35 to 11.64 ms |
-| SHA-512, 1 MiB | 11.39 ms | 11.35 to 11.74 ms |
-| ML-KEM-1024 private key from PEM | 0.47 ms | 0.47 to 0.54 ms |
+| ML-KEM-1024 key generation | 0.52 ms | 0.52 to 0.53 ms |
+| ML-KEM-1024 encapsulate | 0.53 ms | 0.53 to 0.55 ms |
+| ML-KEM-1024 decapsulate | 0.63 ms | 0.63 to 0.66 ms |
+| ML-DSA-87 key generation | 2.34 ms | 2.26 to 2.37 ms |
+| ML-DSA-87 sign | 3.83 ms | 2.73 to 8.43 ms |
+| ML-DSA-87 verify | 2.35 ms | 2.26 to 2.39 ms |
+| LMS verify, SHA-256/192, H5, W8 | 2.38 ms | 2.33 to 2.45 ms |
+| AES-256-GCM seal, 1 MiB | 60.2 ms | 59.1 to 60.7 ms |
+| AES-256-GCM open, 1 MiB | 60.4 ms | 59.1 to 60.7 ms |
+| SHA-384, 1 MiB | 12.34 ms | 12.31 to 12.43 ms |
+| SHA-512, 1 MiB | 12.34 ms | 12.31 to 12.43 ms |
+| ML-KEM-1024 private key from PEM | 0.51 ms | 0.51 to 0.52 ms |
 
 ML-DSA signing has a wide spread because the algorithm retries until a
 candidate signature is safe to publish.
@@ -996,18 +1043,18 @@ same machine and compiler. See [`benchmark/baseline`](benchmark/baseline).
 
 | Job | CNSA 2.0, this package | CNSA 1.0, pointycastle |
 | --- | --- | --- |
-| Key establishment, sender | ML-KEM-1024 encapsulate, 0.49 ms | ECDH P-384 shared secret, 9.05 ms |
-| Key generation | ML-KEM-1024, 0.47 ms | P-384, 8.69 ms. RSA-3072, 588 ms |
-| Sign | ML-DSA-87, 3.52 ms | ECDSA P-384, 8.84 ms. RSA-3072, 3.78 ms |
-| Verify | ML-DSA-87, 2.16 ms | ECDSA P-384, 13.46 ms. RSA-3072, 0.27 ms |
+| Key establishment, sender | ML-KEM-1024 encapsulate, 0.53 ms | ECDH P-384 shared secret, 9.39 ms |
+| Key generation | ML-KEM-1024, 0.52 ms | P-384, 9.29 ms. RSA-3072, 515 ms |
+| Sign | ML-DSA-87, 3.83 ms | ECDSA P-384, 9.58 ms. RSA-3072, 4.10 ms |
+| Verify | ML-DSA-87, 2.35 ms | ECDSA P-384, 14.51 ms. RSA-3072, 0.29 ms |
 
 RSA key generation searches for random primes, so its time varies a lot
-from one key to the next: 230 to 1,249 ms between the 5th and 95th
+from one key to the next: 191 to 960 ms between the 5th and 95th
 percentile.
 
 A native library is much faster than either. OpenSSL 3.6.5 on the same
 machine takes 0.027 ms to encapsulate with ML-KEM-1024 and 0.59 ms to sign
-with ML-DSA-87, between 6 and 18 times faster than this package, and it
+with ML-DSA-87, between 6 and 20 times faster than this package, and it
 encrypts 1 MiB with AES-256-GCM in about 0.12 ms. The AES here is bit-sliced
 to avoid secret table lookups, which costs speed. If you encrypt large
 amounts of data, measure first.

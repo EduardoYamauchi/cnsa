@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.5.0
+
+No change to the public API of the library.
+
+Features:
+
+- `cnsa:audit --inventory` reads the TLS settings of nginx, Apache httpd,
+  HAProxy and OpenSSL: the lists of groups of key establishment
+  (`ssl_ecdh_curve`, `Groups`, `Curves`, `ssl-default-bind-curves` and
+  their siblings) and of signature schemes (`SignatureAlgorithms`,
+  `sigalgs` and their siblings). The hybrids with ML-KEM, such as
+  `SecP384r1MLKEM1024` and `X25519MLKEM768`, give one place for each of
+  their two algorithms. Cipher suites and the defaults of each program are
+  not read.
+
+Documentation:
+
+- Speed, the comparison with pointycastle and the charts are measured
+  again for 1.5.0. The machine was 7% to 10% slower than for 1.4.0, and
+  pointycastle slower by about as much.
+- Ten runs of the timing check for 1.5.0. ML-KEM reduction modulo q went
+  over the threshold in 8 of the 10, against 1 of 10 for 1.4.0, with the
+  same code. It is recorded as an open finding under R-03. ML-DSA high and
+  low bits went over once.
+
 ## 1.4.0
 
 Features:
